@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ledger-offline-shell-v2';
+const CACHE_NAME = 'ledger-offline-shell-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -30,8 +30,14 @@ self.addEventListener('fetch', event => {
   if (event.request.url.includes('supabase.co')) return;
 
   event.respondWith(
-    caches.match(event.request).then(cached => {
-      return cached || fetch(event.request).catch(() => caches.match('./index.html'));
-    })
+    fetch(event.request)
+      .then(networkRes => {
+        if (networkRes && networkRes.status === 200) {
+          const clone = networkRes.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+        }
+        return networkRes;
+      })
+      .catch(() => caches.match(event.request).then(cached => cached || caches.match('./index.html')))
   );
 });

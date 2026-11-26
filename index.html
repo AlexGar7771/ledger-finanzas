@@ -3,255 +3,544 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#090a0d" />
-  <title>Ledger — Control Financiero & Crédito</title>
-  <link rel="manifest" href="manifest.json" />
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <title>LEDGER · Finanzas Personales</title>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#090b10" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Top Navigation -->
-    <header class="topbar">
-      <div class="brand">
-        <span class="brand-mark"></span>
-        <span class="brand-name">LEDGER</span>
-        <span class="brand-tag" id="currentDateLabel"></span>
-        <button class="sync-pill" id="syncStatusBtn" title="Clic para forzar sincronización">
-          <span class="sync-dot" id="syncDot"></span>
-          <span id="syncText">Iniciando...</span>
+  <!-- TOPBAR -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <div class="brand-logo">
+          <span class="brand-square"></span>
+          <span>LEDGER</span>
+        </div>
+        <button type="button" id="syncStatusBtn" class="sync-pill" title="Sincronizar ahora">
+          <span id="syncDot" class="sync-dot online"></span>
+          <span id="syncText">Sincronizado</span>
         </button>
       </div>
 
       <div class="topbar-actions">
-        <button class="btn btn-ghost" id="btnTestNotify">
-          Alertas (<span id="alertCount">0</span>)
+        <button type="button" id="btnSettings" class="rate-pill" title="Configurar sueldo y tipo de cambio">
+          Q/<span id="headerRateLabel">7.75</span> · Sueldo <span id="headerQuincenaLabel">Q 2,000.00</span>
         </button>
-        <button class="btn btn-secondary" id="btnNewAccount">+ Cuenta / Tarjeta</button>
-        <button class="btn btn-primary" id="btnNewTx">+ Registrar Movimiento</button>
+        <button type="button" id="btnNewTx" class="btn btn-primary">+ Movimiento</button>
       </div>
-    </header>
+    </div>
 
-    <!-- Main Grid -->
-    <main class="main-grid">
-      <!-- KPI Strip -->
-      <section class="kpi-strip">
-        <article class="kpi-card">
-          <div class="kpi-label">Liquidez Disponible</div>
-          <div class="kpi-value mono" id="kpiLiquidez">Q 0.00</div>
-          <div class="kpi-sub">Débito y efectivo</div>
-        </article>
+    <!-- NAVEGACIÓN DESKTOP -->
+    <nav class="nav-bar">
+      <button type="button" class="nav-tab active" data-view="viewResumen">Resumen</button>
+      <button type="button" class="nav-tab" data-view="viewPagos">
+        Por Pagar <span id="navPagosBadge" class="nav-badge">0</span>
+      </button>
+      <button type="button" class="nav-tab" data-view="viewCuentas">Tarjetas y Cuentas</button>
+      <button type="button" class="nav-tab" data-view="viewCuotas">Visacuotas y Auto</button>
+      <button type="button" class="nav-tab" data-view="viewFijos">Gastos Fijos</button>
+      <button type="button" class="nav-tab" data-view="viewMovs">Movimientos</button>
+      <button type="button" class="nav-tab" data-view="viewConsejos">
+        Consejos <span id="navAlertBadge" class="nav-badge">0</span>
+      </button>
+    </nav>
+  </header>
 
-        <article class="kpi-card">
-          <div class="kpi-label">Deuda Total en Tarjetas</div>
-          <div class="kpi-value mono" id="kpiDeudaTotal">Q 0.00</div>
-          <div class="kpi-sub" id="kpiUtilizacion">Utilización global: 0.0%</div>
-        </article>
-
-        <article class="kpi-card">
-          <div class="kpi-label">Por Pagar (Ya Cortado)</div>
-          <div class="kpi-value mono text-amber" id="kpiPorPagar">Q 0.00</div>
-          <div class="kpi-sub" id="kpiProximoVencimiento">Sin pagos pendientes</div>
-        </article>
-
-        <article class="kpi-card">
-          <div class="kpi-label">Gasto del Mes Actual</div>
-          <div class="kpi-value mono" id="kpiGastoMes">Q 0.00</div>
-          <div class="kpi-sub" id="kpiBurnRate">Acumulado del mes</div>
-        </article>
-      </section>
-
-      <!-- Left Column -->
-      <div class="col-primary">
-        <section class="panel">
-          <div class="panel-header">
-            <h2>Cuentas y Tarjetas de Crédito</h2>
-            <span class="panel-meta">Ciclos calculados al día de hoy</span>
-          </div>
-          <div class="accounts-grid" id="accountsContainer"></div>
-        </section>
-
-        <section class="panel">
-          <div class="panel-header">
-            <h2>Historial de Movimientos</h2>
-            <div class="filter-group">
-              <select id="filterAccount" class="input-sm">
-                <option value="ALL">Todas las cuentas</option>
-              </select>
-              <select id="filterType" class="input-sm">
-                <option value="ALL">Todos los tipos</option>
-                <option value="gasto">Gastos</option>
-                <option value="ingreso">Ingresos</option>
-                <option value="pago_tarjeta">Pagos a tarjeta</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="table-wrap">
-            <table class="tx-table">
-              <thead>
-                <tr>
-                  <th>Fecha</th>
-                  <th>Descripción / Categoría</th>
-                  <th>Cuenta</th>
-                  <th class="text-right">Monto</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody id="txTableBody"></tbody>
-            </table>
-          </div>
-        </section>
+  <main class="container">
+    <!-- ==================== 1. RESUMEN ==================== -->
+    <section id="viewResumen" class="view-section active">
+      <div class="kpi-grid">
+        <div class="panel kpi-card">
+          <span class="kpi-label">Liquidez Disponible</span>
+          <span id="kpiLiquidez" class="kpi-val mono text-green">Q 0.00</span>
+          <span class="kpi-sub">Efectivo + Débito</span>
+        </div>
+        <div class="panel kpi-card">
+          <span class="kpi-label">A Pagar Este Corte</span>
+          <span id="kpiPorPagar" class="kpi-val mono text-amber">Q 0.00</span>
+          <span id="kpiProximoVencimiento" class="kpi-sub">Sin pagos urgentes</span>
+        </div>
+        <div class="panel kpi-card">
+          <span class="kpi-label">Post-Corte (Próx. Ciclo)</span>
+          <span id="kpiParaDespues" class="kpi-val mono">Q 0.00</span>
+          <span class="kpi-sub">Corta el siguiente mes</span>
+        </div>
+        <div class="panel kpi-card">
+          <span class="kpi-label">Deuda Total Tarjetas</span>
+          <span id="kpiDeudaTotal" class="kpi-val mono">Q 0.00</span>
+          <span id="kpiUtilizacion" class="kpi-sub">Utilización global: 0.0%</span>
+        </div>
       </div>
 
-      <!-- Right Column -->
-      <aside class="col-secondary">
-        <section class="panel">
-          <div class="panel-header">
-            <h2>Diagnóstico y Reglas</h2>
-            <span class="badge-live">EN VIVO</span>
+      <!-- CONTROL QUINCENAL -->
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Control de Sueldo Quincenal (15 y 30)</h2>
+            <p id="quincenaPeriodoLabel" class="panel-meta">Periodo actual</p>
           </div>
-          <div class="insights-list" id="insightsContainer"></div>
-        </section>
+          <span id="quincenaDiasBadge" class="status-tag status-blue mono">Faltan 0d para pago</span>
+        </div>
+        <div class="quincena-metrics">
+          <div>
+            <div class="acc-metric-label">Sueldo Quincenal</div>
+            <div id="qBaseVal" class="acc-metric-val mono">Q 2,000.00</div>
+          </div>
+          <div>
+            <div class="acc-metric-label">Gastado en Quincena</div>
+            <div id="qGastadoVal" class="acc-metric-val mono text-amber">Q 0.00</div>
+          </div>
+          <div>
+            <div class="acc-metric-label">Restante Quincena</div>
+            <div id="qRestanteVal" class="acc-metric-val mono text-green">Q 2,000.00</div>
+          </div>
+        </div>
+        <div class="progress-track">
+          <div id="qProgressBar" class="progress-fill good" style="width:0%"></div>
+        </div>
+        <div class="acc-footer">
+          <span id="qRitmoText">Sugerido: Q 0.00 / día</span>
+          <span id="qPctText" class="mono">0% usado</span>
+        </div>
+      </div>
 
-        <section class="panel">
-          <div class="panel-header">
-            <h2>Distribución de Gastos</h2>
-            <span class="panel-meta">Mes actual</span>
+      <!-- RESUMEN DE PAGOS Y COBERTURA -->
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Qué Tarjeta Pagar, Cuánto y Cobertura de tu Sueldo</h2>
+            <p class="panel-meta">Vista rápida de cortes próximos y saldo post-corte</p>
           </div>
-          <div class="chart-box">
-            <canvas id="categoryChart"></canvas>
-          </div>
-        </section>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="switchView('viewPagos')">Abrir Simulador</button>
+        </div>
+        <div id="homeSalaryCoverage"></div>
+        <div id="homeDueContainer" class="due-list"></div>
+      </div>
 
-        <section class="panel">
+      <!-- GRÁFICAS -->
+      <div class="charts-grid">
+        <div class="panel">
           <div class="panel-header">
-            <h2>Pulso Diario (7 días)</h2>
-            <span class="panel-meta">Salidas netas</span>
+            <h3 class="panel-title">Gastos del Mes por Categoría</h3>
           </div>
-          <div class="chart-box chart-box-sm">
-            <canvas id="dailyChart"></canvas>
+          <div class="chart-box"><canvas id="categoryChart"></canvas></div>
+        </div>
+        <div class="panel">
+          <div class="panel-header">
+            <h3 class="panel-title">Gasto Diario (Últimos 7 Días)</h3>
           </div>
-        </section>
-      </aside>
-    </main>
-  </div>
+          <div class="chart-box"><canvas id="dailyChart"></canvas></div>
+        </div>
+      </div>
+    </section>
 
-  <!-- Modal: Nuevo Movimiento -->
+    <!-- ==================== 2. POR PAGAR + SIMULADOR ==================== -->
+    <section id="viewPagos" class="view-section">
+      <div class="section-head">
+        <div>
+          <h1 class="section-title">Qué Tarjetas Pagar y Cobertura de Sueldo</h1>
+          <p class="section-sub">Desglose por tarjeta, fechas límite exactas y cuánto cubre tu sueldo</p>
+        </div>
+        <button type="button" id="btnNewTxFromPagos" class="btn btn-primary">+ Registrar Pago</button>
+      </div>
+
+      <!-- PUNTO DE MONTAJE DIRECTO DEL SIMULADOR Y CUADRE REAL -->
+      <div id="simulatorMountPoint"></div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Cobertura de Pagos con tu Sueldo</h2>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('btnSettings').click()">Ajustar Sueldo</button>
+        </div>
+        <div id="pagosSalaryCoverage"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">A Pagar en Este Vencimiento (Ya Cortado / Fijos)</h2>
+          <span id="pagosTotalActivoBadge" class="status-tag status-warn mono">Total: Q 0.00</span>
+        </div>
+        <div id="fullDueContainer" class="due-list"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Cargado Post-Corte (Se Paga en el Siguiente Ciclo)</h2>
+          <span class="panel-meta">Consumos recientes que aún no han cortado</span>
+        </div>
+        <div id="futureDueContainer" class="due-list"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. TARJETAS Y CUENTAS ==================== -->
+    <section id="viewCuentas" class="view-section">
+      <div class="section-head">
+        <div>
+          <h1 class="section-title">Tarjetas de Crédito y Cuentas</h1>
+          <p class="section-sub">Fechas de corte, límite disponible real y alerta de saldos</p>
+        </div>
+        <button type="button" id="btnNewAccount" class="btn btn-primary">+ Nueva Cuenta / Tarjeta</button>
+      </div>
+      <div id="accountsContainer" class="cards-grid"></div>
+    </section>
+
+    <!-- ==================== 4. VISACUOTAS Y AUTOMÁTICOS ==================== -->
+    <section id="viewCuotas" class="view-section">
+      <div class="section-head">
+        <div>
+          <h1 class="section-title">Visacuotas y Cargos Automáticos</h1>
+          <p class="section-sub">Cuotas mensuales retenidas del límite y suscripciones recurrentes</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" id="btnRunAutoCharges" class="btn btn-secondary">Aplicar Cobros del Mes</button>
+          <button type="button" id="btnNewCuota" class="btn btn-primary">+ Nueva Cuota / Auto</button>
+        </div>
+      </div>
+      <div id="visacuotasSummary" class="vc-summary-bar"></div>
+      <div id="cuotasContainer" class="cards-grid"></div>
+    </section>
+
+    <!-- ==================== 5. GASTOS FIJOS ==================== -->
+    <section id="viewFijos" class="view-section">
+      <div class="section-head">
+        <div>
+          <h1 class="section-title">Gastos Fijos del Mes</h1>
+          <p class="section-sub">Renta, servicios, internet y abonos parciales</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" id="btnResetFijos" class="btn btn-secondary">Reiniciar Mes</button>
+          <button type="button" id="btnNewFijo" class="btn btn-primary">+ Nuevo Gasto Fijo</button>
+        </div>
+      </div>
+      <div id="fijosContainer" class="cards-grid"></div>
+    </section>
+
+    <!-- ==================== 6. MOVIMIENTOS ==================== -->
+    <section id="viewMovs" class="view-section">
+      <div class="section-head">
+        <div>
+          <h1 class="section-title">Historial de Movimientos</h1>
+          <p class="section-sub">Ingresos, gastos, pagos a tarjeta y ajustes de cuadre</p>
+        </div>
+        <div class="filters-row">
+          <select id="filterAccount" class="input-select">
+            <option value="ALL">Todas las cuentas</option>
+          </select>
+          <select id="filterType" class="input-select">
+            <option value="ALL">Todos los tipos</option>
+            <option value="gasto">Gastos</option>
+            <option value="ingreso">Ingresos</option>
+            <option value="pago_tarjeta">Pagos a Tarjeta</option>
+          </select>
+        </div>
+      </div>
+      <div class="panel table-wrap">
+        <table class="tx-table">
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Descripción</th>
+              <th>Cuenta</th>
+              <th class="text-right">Monto</th>
+              <th class="text-right">Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="txTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==================== 7. CONSEJOS Y ALERTAS ==================== -->
+    <section id="viewConsejos" class="view-section">
+      <div class="section-head">
+        <div>
+          <h1 class="section-title">Consejos Financieros y Alertas BI</h1>
+          <p class="section-sub">Recomendaciones automáticas según tu ciclo de corte y quincena</p>
+        </div>
+        <button type="button" id="btnTestNotify" class="btn btn-secondary">Probar Notificaciones</button>
+      </div>
+      <div id="insightsContainer" class="insights-list"></div>
+    </section>
+  </main>
+
+  <!-- NAVEGACIÓN MÓVIL INFERIOR -->
+  <nav class="mob-nav">
+    <button type="button" class="mob-tab active" data-view="viewResumen">Resumen</button>
+    <button type="button" class="mob-tab" data-view="viewPagos">Por Pagar</button>
+    <button type="button" class="mob-tab" data-view="viewCuentas">Tarjetas</button>
+    <button type="button" class="mob-tab" data-view="viewMovs">Movs</button>
+    <button type="button" class="mob-tab" data-view="viewConsejos">Alertas</button>
+  </nav>
+
+  <!-- ==================== MODALES ==================== -->
+  <!-- Modal Movimiento -->
   <dialog id="modalTx" class="modal">
-    <form id="formTx" class="modal-box">
+    <form id="formTx" class="modal-form">
       <div class="modal-header">
-        <h3>Registrar Movimiento</h3>
-        <button type="button" class="btn-close" data-close="modalTx">✕</button>
+        <h3 id="modalTxTitle">Registrar Movimiento</h3>
+        <button type="button" class="icon-btn" data-close="modalTx">✕</button>
       </div>
-
+      <input type="hidden" id="txEditId" />
       <div class="form-grid">
-        <div class="field">
-          <label>Tipo de operación</label>
+        <div class="form-group">
+          <label>Tipo</label>
           <select id="txTipo" required>
             <option value="gasto">Gasto / Consumo</option>
-            <option value="ingreso">Ingreso / Abono</option>
+            <option value="ingreso">Ingreso / Sueldo</option>
             <option value="pago_tarjeta">Pago a Tarjeta de Crédito</option>
           </select>
         </div>
-
-        <div class="field">
-          <label>Monto (Q)</label>
-          <input type="number" id="txMonto" step="0.01" min="0.01" placeholder="0.00" required />
-        </div>
-
-        <div class="field" id="fieldCuentaOrigen">
-          <label id="labelCuentaOrigen">Cuenta / Tarjeta</label>
-          <select id="txCuenta" required></select>
-        </div>
-
-        <div class="field hidden" id="fieldTarjetaDestino">
-          <label>Tarjeta a pagar</label>
-          <select id="txTarjetaDestino"></select>
-        </div>
-
-        <div class="field" id="fieldCategoria">
-          <label>Categoría</label>
-          <select id="txCategoria">
-            <option value="Alimentación">Alimentación</option>
-            <option value="Transporte / Moto">Transporte / Moto</option>
-            <option value="Servicios y Hogar">Servicios y Hogar</option>
-            <option value="Salidas y Ocio">Salidas y Ocio</option>
-            <option value="Salud y Gym">Salud y Gym</option>
-            <option value="Suscripciones / Tech">Suscripciones / Tech</option>
-            <option value="Compras / Otros">Compras / Otros</option>
+        <div class="form-group">
+          <label>Moneda</label>
+          <select id="txMoneda">
+            <option value="GTQ">Quetzales (Q)</option>
+            <option value="USD">Dólares ($)</option>
           </select>
         </div>
-
-        <div class="field">
+        <div class="form-group">
+          <label>Monto</label>
+          <input type="number" id="txMonto" step="0.01" required placeholder="0.00" />
+        </div>
+        <div class="form-group">
           <label>Fecha</label>
           <input type="date" id="txFecha" required />
         </div>
-
-        <div class="field field-full">
-          <label>Detalle / Comercio</label>
-          <input type="text" id="txNota" placeholder="Ej. Gasolina, Supermercado, Almuerzo..." required />
+        <div class="form-group">
+          <label id="labelCuentaOrigen">Cuenta / Tarjeta</label>
+          <select id="txCuenta" required></select>
+        </div>
+        <div class="form-group hidden" id="fieldTarjetaDestino">
+          <label>Tarjeta Destino</label>
+          <select id="txTarjetaDestino"></select>
+        </div>
+        <div class="form-group" id="fieldCategoria">
+          <label>Categoría</label>
+          <select id="txCategoria">
+            <option value="Comida / Súper">Comida / Súper</option>
+            <option value="Transporte / Moto">Transporte / Moto</option>
+            <option value="Universidad / Estudio">Universidad / Estudio</option>
+            <option value="Suscripciones / Tech">Suscripciones / Tech</option>
+            <option value="Salud / Gym">Salud / Gym</option>
+            <option value="Gastos Fijos">Gastos Fijos</option>
+            <option value="Compras / Otros">Compras / Otros</option>
+          </select>
+        </div>
+        <div class="form-group full">
+          <label>Descripción / Nota</label>
+          <input type="text" id="txNota" required placeholder="Ej. Gasolina Puma, Pago tarjeta BI..." />
         </div>
       </div>
-
       <div class="modal-footer">
         <button type="button" class="btn btn-ghost" data-close="modalTx">Cancelar</button>
-        <button type="submit" class="btn btn-primary">Guardar Movimiento</button>
+        <button type="submit" class="btn btn-primary">Guardar</button>
       </div>
     </form>
   </dialog>
 
-  <!-- Modal: Nueva Cuenta o Tarjeta -->
+  <!-- Modal Cuenta / Tarjeta -->
   <dialog id="modalAccount" class="modal">
-    <form id="formAccount" class="modal-box">
+    <form id="formAccount" class="modal-form">
       <div class="modal-header">
-        <h3>Nueva Cuenta o Tarjeta</h3>
-        <button type="button" class="btn-close" data-close="modalAccount">✕</button>
+        <h3 id="modalAccTitle">Nueva Cuenta o Tarjeta</h3>
+        <button type="button" class="icon-btn" data-close="modalAccount">✕</button>
       </div>
-
+      <input type="hidden" id="accEditId" />
       <div class="form-grid">
-        <div class="field">
+        <div class="form-group full">
           <label>Nombre</label>
-          <input type="text" id="accNombre" placeholder="Ej. BI Monetaria, Visa BAC" required />
+          <input type="text" id="accNombre" required placeholder="Ej. Alex BI Mastercard-1111" />
         </div>
-
-        <div class="field">
+        <div class="form-group">
           <label>Tipo</label>
-          <select id="accTipo" required>
+          <select id="accTipo">
             <option value="credito">Tarjeta de Crédito</option>
             <option value="debito">Cuenta Débito / Monetaria</option>
             <option value="efectivo">Efectivo</option>
           </select>
         </div>
-
-        <div class="field" id="fieldSaldoInicial">
-          <label>Saldo Disponible Actual (Q)</label>
+        <div class="form-group hidden" id="fieldSaldoInicial">
+          <label>Saldo Inicial (Q)</label>
           <input type="number" id="accSaldo" step="0.01" value="0" />
         </div>
-
-        <div class="field" id="fieldLimite">
+        <div class="form-group" id="fieldLimite">
           <label>Límite de Crédito (Q)</label>
-          <input type="number" id="accLimite" step="100" value="5000" />
+          <input type="number" id="accLimite" step="0.01" value="5000" />
         </div>
-
-        <div class="field" id="fieldDiaCorte">
-          <label>Día de Corte (1-28)</label>
-          <input type="number" id="accCorte" min="1" max="28" value="15" />
+        <div class="form-group" id="fieldDiaCorte">
+          <label>Día de Corte</label>
+          <input type="number" id="accCorte" min="1" max="31" value="8" />
         </div>
-
-        <div class="field" id="fieldDiaPago">
-          <label>Día Límite de Pago (1-28)</label>
-          <input type="number" id="accPago" min="1" max="28" value="5" />
+        <div class="form-group" id="fieldDiaPago">
+          <label>Día Límite de Pago</label>
+          <input type="number" id="accPago" min="1" max="31" value="2" />
+        </div>
+        <div class="form-group">
+          <label>Tope Personal de Alerta (Q)</label>
+          <input type="number" id="accLimiteAlerta" step="0.01" value="0" placeholder="0 = sin alerta" />
         </div>
       </div>
-
       <div class="modal-footer">
         <button type="button" class="btn btn-ghost" data-close="modalAccount">Cancelar</button>
-        <button type="submit" class="btn btn-primary">Crear Cuenta</button>
+        <button type="submit" class="btn btn-primary">Guardar Cuenta</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal Visacuota / Auto -->
+  <dialog id="modalCuota" class="modal">
+    <form id="formCuota" class="modal-form">
+      <div class="modal-header">
+        <h3 id="modalCuotaTitle">Nueva Visacuota o Automático</h3>
+        <button type="button" class="icon-btn" data-close="modalCuota">✕</button>
+      </div>
+      <input type="hidden" id="cuotaEditId" />
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Tipo de Plan</label>
+          <select id="cuotaTipoPlan">
+            <option value="visacuota">Visacuota / Cuotas</option>
+            <option value="automatico">Cobro Automático Mensual</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Tarjeta / Cuenta</label>
+          <select id="cuotaCuentaId" required></select>
+        </div>
+        <div class="form-group full">
+          <label>Concepto</label>
+          <input type="text" id="cuotaNombre" required placeholder="Ej. Laptop, Spotify, Gimnasio..." />
+        </div>
+        <div class="form-group">
+          <label>Moneda</label>
+          <select id="cuotaMoneda">
+            <option value="GTQ">Quetzales (Q)</option>
+            <option value="USD">Dólares ($)</option>
+          </select>
+        </div>
+        <div class="form-group" id="fieldCuotaMontoTotal">
+          <label>Monto Total Compra</label>
+          <input type="number" id="cuotaMontoTotal" step="0.01" placeholder="0.00" />
+        </div>
+        <div class="form-group" id="fieldCuotaMeses">
+          <label>Total de Cuotas</label>
+          <input type="number" id="cuotaTotales" min="1" value="6" />
+        </div>
+        <div class="form-group" id="fieldCuotaPagadas">
+          <label>Cuotas Ya Pagadas</label>
+          <input type="number" id="cuotaPagadas" min="0" value="0" />
+        </div>
+        <div class="form-group">
+          <label>Cuota Mensual</label>
+          <input type="number" id="cuotaMensual" step="0.01" required placeholder="0.00" />
+        </div>
+        <div class="form-group">
+          <label>Día de Cobro</label>
+          <input type="number" id="cuotaDiaCobro" min="1" max="31" value="15" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close="modalCuota">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal Gasto Fijo -->
+  <dialog id="modalFijo" class="modal">
+    <form id="formFijo" class="modal-form">
+      <div class="modal-header">
+        <h3 id="modalFijoTitle">Nuevo Gasto Fijo</h3>
+        <button type="button" class="icon-btn" data-close="modalFijo">✕</button>
+      </div>
+      <input type="hidden" id="fijoEditId" />
+      <div class="form-grid">
+        <div class="form-group full">
+          <label>Nombre del Gasto Fijo</label>
+          <input type="text" id="fijoNombre" required placeholder="Ej. Renta, Universidad UMG, Luz EEGSA..." />
+        </div>
+        <div class="form-group">
+          <label>Moneda</label>
+          <select id="fijoMoneda">
+            <option value="GTQ">Quetzales (Q)</option>
+            <option value="USD">Dólares ($)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Monto Total</label>
+          <input type="number" id="fijoMontoObjetivo" step="0.01" required />
+        </div>
+        <div class="form-group">
+          <label>Ya Abonado</label>
+          <input type="number" id="fijoMontoAbonado" step="0.01" value="0" />
+        </div>
+        <div class="form-group">
+          <label>Día de Vencimiento</label>
+          <input type="number" id="fijoDiaVenc" min="1" max="31" value="15" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close="modalFijo">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal Abono Gasto Fijo -->
+  <dialog id="modalAbonoFijo" class="modal">
+    <form id="formAbonoFijo" class="modal-form">
+      <div class="modal-header">
+        <h3>Abonar a Gasto Fijo</h3>
+        <button type="button" class="icon-btn" data-close="modalAbonoFijo">✕</button>
+      </div>
+      <input type="hidden" id="abonoFijoId" />
+      <p id="abonoFijoResumen" class="panel-meta" style="margin-bottom:12px;"></p>
+      <div class="form-grid">
+        <div class="form-group full">
+          <label>Pagar desde Cuenta</label>
+          <select id="abonoCuentaId" required></select>
+        </div>
+        <div class="form-group">
+          <label>Monto a Abonar</label>
+          <input type="number" id="abonoMonto" step="0.01" required />
+        </div>
+        <div class="form-group">
+          <label>Fecha</label>
+          <input type="date" id="abonoFecha" required />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close="modalAbonoFijo">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Registrar Abono</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal Configuración -->
+  <dialog id="modalSettings" class="modal">
+    <form id="formSettings" class="modal-form">
+      <div class="modal-header">
+        <h3>Configuración General</h3>
+        <button type="button" class="icon-btn" data-close="modalSettings">✕</button>
+      </div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Sueldo Base Quincenal (Q)</label>
+          <input type="number" id="cfgQuincena" step="0.01" required value="2000" />
+        </div>
+        <div class="form-group">
+          <label>Tipo de Cambio USD → GTQ</label>
+          <input type="number" id="cfgTipoCambio" step="0.01" required value="7.75" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close="modalSettings">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Guardar Cambios</button>
       </div>
     </form>
   </dialog>
