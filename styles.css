@@ -617,3 +617,119 @@ body {
   .mob-nav { display: flex; }
   .form-grid { grid-template-columns: 1fr; }
 }
+
+
+/* === FIX MENÚ SUPERIOR DEL LEDGER === */
+header, .app-header, .top-bar {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  background: #11141d !important;
+  border-bottom: 1px solid #242938;
+  color: #f3f4f6 !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+header nav, .nav-tabs, .header-nav, .header-actions {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+header nav button, header nav a, .nav-tabs button, .nav-tabs a {
+  color: #e5e7eb !important;
+  background: #1a1f2e;
+  border: 1px solid #2c3347;
+  padding: 7px 12px;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+header nav button.active, .nav-tabs button.active {
+  background: #2563eb !important;
+  border-color: #3b82f6 !important;
+  color: #ffffff !important;
+}
+
+/* === FIX FONDO BLANCO EN CONSEJO DE PAGO (<dialog>) === */
+dialog,
+#proIncomeAdvisorDialog,
+#proConfirmDialog {
+  background: #131722 !important;
+  color: #f3f4f6 !important;
+  border: 1px solid #2c344a !important;
+  border-radius: 16px !important;
+  padding: 20px !important;
+  max-width: 520px;
+  width: calc(100% - 28px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8) !important;
+}
+
+dialog::backdrop,
+#proIncomeAdvisorDialog::backdrop,
+#proConfirmDialog::backdrop {
+  background: rgba(5, 8, 15, 0.82) !important;
+  backdrop-filter: blur(4px);
+}
+
+/* === TARJETAS DE ALERTA Y FRENO ANTI-IMPULSOS === */
+.adv-box {
+  background: #161b28;
+  border: 1px solid #272f42;
+  border-radius: 14px;
+  padding: 14px;
+  margin-top: 10px;
+}
+
+.adv-card-row {
+  background: #111520;
+  border: 1px solid #252c3f;
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+
+.adv-card-row.is-best {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.08);
+}
+
+.adv-card-row.is-over-limit {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.1);
+}
+
+.adv-card-row.is-over-alert {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.09);
+}
+
+.adv-reality-check {
+  background: linear-gradient(135deg, #1b1f30 0%, #151926 100%);
+  border: 1px solid #333c57;
+  border-left: 4px solid #f59e0b;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-top: 12px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.adv-btn-freeze {
+  background: #1e293b;
+  color: #fbbf24;
+  border: 1px solid #475569;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 0.82rem;
+  cursor: pointer;
+  margin-top: 8px;
+}
