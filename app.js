@@ -1,48 +1,44 @@
 // =========================================================
-// 1. CONFIGURACIÓN SUPABASE
+// 1. CONFIGURACIÓN SUPABASE Y VARIABLES GLOBALES
 // =========================================================
 const SUPABASE_URL = "https://udwtfwicbwpdbxefnmth.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_S582CVeyAW6QzN_5RwTXRA_cFBxQloI";
+const supabaseClient = (window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY)
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+  : null;
 
-const T_CUENTAS = "ledger_cuentas";
-const T_MOVS = "ledger_movimientos";
-const T_CUOTAS = "ledger_cuotas";
-const T_FIJOS = "ledger_gastos_fijos";
+const T_CUENTAS = 'cuentas';
+const T_MOVS = 'movimientos';
+const T_CUOTAS = 'cuotas';
+const T_FIJOS = 'fijos';
 
-const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
-// =========================================================
-// 2. SISTEMA DE TOASTS, CONFIRMACIÓN OSCURA Y MODO PRIVACIDAD
-// =========================================================
-const PRIVACY_KEY = 'ledger_v2_privacy';
-const FREEZE_STORAGE_KEY = 'ledger_frozen_purchases_v1';
-
-let privacyMode = localStorage.getItem(PRIVACY_KEY) === 'true';
-let activeRecurrentesTab = 'cuotas';
-let selectedSalaryFocusCardId = 'ALL_CUTS'; // 'ALL_CUTS' | card.id
+const FREEZE_STORAGE_KEY = 'ledger_v2_frozen_purchases';
+let privacyMode = false;
+let selectedSalaryFocusCardId = 'ALL_CUTS';
 let purchaseAdvisorAmount = '';
 let purchaseAdvisorCurrency = 'GTQ';
 let purchaseAdvisorConcept = '';
 
-function showToast(message, type = 'success') {
+// =========================================================
+// 2. HELPERS DE UI, TOASTS, CONFIRMACIÓN Y BÚSQUEDA DOM
+// =========================================================
+function showToast(message, type = 'good') {
   let container = document.getElementById('proToastContainer');
   if (!container) {
     container = document.createElement('div');
     container.id = 'proToastContainer';
+    container.style.cssText = 'position:fixed;top:16px;right:16px;z-index:9999;display:flex;flex-direction:column;gap:8px;max-width:90vw;';
     document.body.appendChild(container);
   }
-
   const toast = document.createElement('div');
-  toast.className = `pro-toast ${type}`;
-  const icon = type === 'error' ? '✕' : (type === 'warn' ? '!' : '✓');
-  toast.innerHTML = `<span class="pro-toast-icon">${icon}</span><span>${message}</span>`;
+  const border = type === 'warn' ? '#f59e0b' : (type === 'danger' ? '#ef4444' : '#10b981');
+  toast.style.cssText = `background:#111520;color:#f3f4f6;border:1px solid #262c3d;border-left:4px solid ${border};padding:10px 14px;border-radius:10px;font-size:0.84rem;box-shadow:0 10px 25px rgba(0,0,0,0.45);transition:opacity 0.25s ease;`;
+  toast.textContent = message;
   container.appendChild(toast);
-
-  requestAnimationFrame(() => toast.classList.add('show'));
   setTimeout(() => {
-    toast.classList.remove('show');
+    toast.style.opacity = '0';
     setTimeout(() => toast.remove(), 260);
-  }, 2900);
+  }, 2800);
 }
 
 function showDarkConfirm(message, onConfirm) {
@@ -50,795 +46,275 @@ function showDarkConfirm(message, onConfirm) {
   if (!dlg) {
     dlg = document.createElement('dialog');
     dlg.id = 'proConfirmDialog';
-    dlg.innerHTML = `
-      <div style="display:flex; flex-direction:column; gap:14px;">
-        <strong style="font-size:1rem; color:#f3f4f6;">Confirmar acción</strong>
-        <p id="proConfirmText" style="margin:0; font-size:0.88rem; color:#9ca3af; line-height:1.45;"></p>
-        <div class="modal-actions" style="display:flex; justify-content:flex-end; gap:8px; margin-top:4px;">
-          <button type="button" class="btn btn-ghost" id="proConfirmCancel">Cancelar</button>
-          <button type="button" class="btn btn-primary" id="proConfirmOk">Confirmar</button>
-        </div>
-      </div>
-    `;
     document.body.appendChild(dlg);
   }
-
-  document.getElementById('proConfirmText').textContent = message;
-  const okBtn = document.getElementById('proConfirmOk');
-  const cancelBtn = document.getElementById('proConfirmCancel');
-
-  const cleanup = () => {
-    okBtn.onclick = null;
-    cancelBtn.onclick = null;
-    if (dlg.open) dlg.close();
-  };
-
-  cancelBtn.onclick = cleanup;
-  okBtn.onclick = () => {
-    cleanup();
-    onConfirm();
-  };
-
+  dlg.innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:14px;color:#f3f4f6;">
+      <strong style="font-size:0.98rem;">Confirmar acción</strong>
+      <p style="margin:0;font-size:0.86rem;color:#d1d5db;line-height:1.45;">${message}</p>
+      <div class="modal-actions" style="display:flex;justify-content:flex-end;gap:8px;">
+        <button type="button" class="btn btn-ghost btn-sm" id="proConfirmCancel">Cancelar</button>
+        <button type="button" class="btn btn-primary btn-sm" id="proConfirmOk">Confirmar</button>
+      </div>
+    </div>
+  `;
   dlg.showModal();
+  document.getElementById('proConfirmCancel').onclick = () => dlg.close();
+  document.getElementById('proConfirmOk').onclick = () => {
+    dlg.close();
+    if (typeof onConfirm === 'function') onConfirm();
+  };
 }
 
-window.togglePrivacyMode = function () {
-  privacyMode = !privacyMode;
-  localStorage.setItem(PRIVACY_KEY, String(privacyMode));
-  updatePrivacyButtonIcon();
-  renderAll();
-  showToast(privacyMode ? 'Modo privacidad activado' : 'Montos visibles');
-};
-
-function updatePrivacyButtonIcon() {
-  const btn = document.getElementById('proHeaderPrivacyBtn');
-  if (!btn) return;
-  btn.classList.toggle('active', privacyMode);
-  btn.title = privacyMode ? 'Mostrar montos' : 'Ocultar montos';
-  btn.innerHTML = privacyMode
-    ? `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`
-    : `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
-}
-
-// =========================================================
-// 3. MOTOR UI PROFESIONAL MÓVIL, NAVEGACIÓN Y CONTROLES HEADER
-// =========================================================
-function findCardBoxByHeadingText(searchText) {
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
-  let node;
-  while ((node = walker.nextNode())) {
-    if (node.nodeValue && node.nodeValue.includes(searchText)) {
-      let el = node.parentElement;
-      while (el && el !== document.body) {
-        const style = window.getComputedStyle(el);
-        const hasBorder = style.borderStyle !== 'none' && parseFloat(style.borderWidth) > 0;
-        const hasBg = style.backgroundColor &&
-          style.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
-          style.backgroundColor !== 'transparent';
-        if ((hasBorder || hasBg) && el.offsetHeight >= 45 && el.offsetWidth >= 250) {
-          return el;
-        }
-        el = el.parentElement;
-      }
-      return node.parentElement ? node.parentElement.parentElement : null;
-    }
+function findViewIdByKeyword(keywords = []) {
+  const sections = Array.from(document.querySelectorAll('.view-section'));
+  for (const sec of sections) {
+    const hay = `${sec.id} ${sec.dataset.title || ''}`.toLowerCase();
+    if (keywords.some(k => hay.includes(k.toLowerCase()))) return sec.id;
   }
   return null;
 }
 
-function getAllViewSections() {
-  return Array.from(document.querySelectorAll('.view-section')).filter(s => s.id);
-}
-
-function findViewIdByKeyword(keywords) {
-  const sections = getAllViewSections();
-  for (const kw of keywords) {
-    const found = sections.find(s => s.id.toLowerCase().includes(kw));
-    if (found) return found.id;
-  }
-  return null;
+function findCardBoxByHeadingText(text) {
+  const headings = Array.from(document.querySelectorAll('h1, h2, h3, h4, strong, .panel-title'));
+  const match = headings.find(el => el.textContent && el.textContent.trim().includes(text));
+  return match ? (match.closest('.panel, .card, section, div') || match.parentElement) : null;
 }
 
 function setupHeaderControls() {
-  // Ocultar únicamente textos redundantes directos, SIN ocultar contenedores del menú superior
-  ['headerRateLabel', 'headerQuincenaLabel'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.style.display = 'none';
-  });
-
-  const header = document.querySelector('header, .topbar, .app-header, .top-bar');
-  if (header) {
-    header.style.display = 'flex';
-    header.style.visibility = 'visible';
-  }
-
-  document.querySelectorAll('header nav, .nav-tabs, .header-nav, .header-actions').forEach(nav => {
-    nav.style.display = 'flex';
-    nav.style.visibility = 'visible';
-  });
-
-  if (header && !document.getElementById('proHeaderControlsWrap')) {
-    const wrap = document.createElement('div');
-    wrap.id = 'proHeaderControlsWrap';
-    wrap.className = 'pro-header-actions';
-
-    const alertsViewId = findViewIdByKeyword(['alert', 'consejo']);
-
-    wrap.innerHTML = `
-      <button type="button" id="proHeaderPrivacyBtn" class="pro-icon-pill" title="Ocultar montos"></button>
-      ${alertsViewId ? `
-        <button type="button" id="proHeaderBellBtn" class="pro-icon-pill" title="Ver Alertas y Consejos" data-view="${alertsViewId}">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-          <span class="pro-bell-badge hidden" id="headerBellBadge">0</span>
-        </button>
-      ` : ''}
-      <button type="button" id="proHeaderGearBtn" class="pro-icon-pill" title="Configurar Sueldo y Dólar">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      </button>
-    `;
-
-    header.appendChild(wrap);
-    document.getElementById('proHeaderPrivacyBtn').addEventListener('click', togglePrivacyMode);
-    document.getElementById('proHeaderGearBtn').addEventListener('click', () => openQuickSettingsModal());
-    const bellBtn = document.getElementById('proHeaderBellBtn');
-    if (bellBtn && alertsViewId) {
-      bellBtn.addEventListener('click', () => switchView(alertsViewId));
-    }
-    updatePrivacyButtonIcon();
-  }
-
-  // Barra discreta + selector de enfoque en Control de Sueldo Quincenal
-  const qCard = findCardBoxByHeadingText('Control de Sueldo Quincenal');
-  if (qCard && !document.getElementById('quincenaQuickParamsBar')) {
-    const focusBar = document.createElement('div');
-    focusBar.id = 'quincenaFocusBar';
-    focusBar.className = 'q-focus-bar';
-    focusBar.innerHTML = `
-      <span class="due-date-meta" style="margin:0;">Ver contra corte de:</span>
-      <select id="salaryFocusSelect" class="q-focus-select" onchange="onSalaryFocusChange(this.value)">
-        <option value="ALL_CUTS">Todas las tarjetas (Solo corte)</option>
-      </select>
-    `;
-    qCard.appendChild(focusBar);
-
-    const bar = document.createElement('div');
-    bar.id = 'quincenaQuickParamsBar';
-    bar.className = 'q-params-bar';
-    bar.innerHTML = `
-      <span>Base: <strong class="mono text-green" id="qInlineBase">${formatMoney(settings.baseQuincena)}</strong> · Dólar: <strong class="mono text-blue" id="qInlineRate">Q ${Number(settings.tipoCambio).toFixed(2)}</strong></span>
-      <div style="display:flex; gap:6px;">
-        <button type="button" class="btn btn-ghost btn-sm" onclick="openIncomeAdvisorModal()">¿Qué pago?</button>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="openQuickSettingsModal()">Editar ✎</button>
-      </div>
-    `;
-    qCard.appendChild(bar);
-  }
-
-  // Tarjeta de parámetros en Alertas
-  const insightsEl = document.getElementById('insightsContainer');
-  if (insightsEl && insightsEl.parentElement && !document.getElementById('relocatedSettingsCard')) {
-    const cfgCard = document.createElement('div');
-    cfgCard.id = 'relocatedSettingsCard';
-    cfgCard.className = 'sim-card';
-    cfgCard.innerHTML = `
-      <div class="sim-header">
-        <div>
-          <strong style="font-size:0.95rem;">Parámetros Base (Sueldo y Dólar)</strong>
-          <div class="due-date-meta">Configura tu ingreso quincenal y la tasa de conversión</div>
-        </div>
-        <span class="acc-type-pill">AJUSTES</span>
-      </div>
-      <div class="sim-grid-inputs" style="margin-bottom:10px;">
-        <div class="sim-field">
-          <label for="inlineCfgQuincena">Sueldo Quincenal Base (Q)</label>
-          <input type="number" step="0.01" id="inlineCfgQuincena" value="${Number(settings.baseQuincena).toFixed(2)}">
-        </div>
-        <div class="sim-field">
-          <label for="inlineCfgTipoCambio">Tipo de Cambio ($1 USD en Q)</label>
-          <input type="number" step="0.01" id="inlineCfgTipoCambio" value="${Number(settings.tipoCambio).toFixed(2)}">
-        </div>
-      </div>
-      <div style="display:flex; justify-content:flex-end;">
-        <button type="button" class="btn btn-primary btn-sm" onclick="saveInlineSettings()">Guardar Cambios</button>
-      </div>
-    `;
-    insightsEl.parentElement.insertBefore(cfgCard, insightsEl);
-  }
+  const header = document.querySelector('header, .topbar, .app-header');
+  if (!header || document.getElementById('proPrivacyBtn')) return;
+  const targetGroup = header.querySelector('.header-actions, .topbar-actions') || header;
+  const btn = document.createElement('button');
+  btn.id = 'proPrivacyBtn';
+  btn.type = 'button';
+  btn.className = 'btn btn-ghost btn-sm';
+  btn.textContent = '👁';
+  btn.title = 'Ocultar / mostrar montos';
+  btn.onclick = () => {
+    privacyMode = !privacyMode;
+    btn.textContent = privacyMode ? '🙈' : '👁';
+    renderAll();
+  };
+  targetGroup.appendChild(btn);
 }
 
-window.onSalaryFocusChange = function (val) {
-  selectedSalaryFocusCardId = val;
-  renderAll();
-};
-
 function compactHomeKPIs() {
-  const kpiLiq = document.getElementById('kpiLiquidez');
-  const kpiDesp = document.getElementById('kpiParaDespues');
-  const kpiDeuda = document.getElementById('kpiDeudaTotal');
-  if (!kpiLiq || !kpiDesp || !kpiDeuda) return;
-
-  const grid = kpiLiq.closest('.kpi-grid, .stats-grid');
-  const cardDesp = kpiDesp.closest('.kpi-card');
-  const cardDeuda = kpiDeuda.closest('.kpi-card');
-
-  if (grid && cardDesp && cardDeuda && !document.getElementById('proSecondaryKpiStrip')) {
-    cardDesp.style.display = 'none';
-    cardDeuda.style.display = 'none';
-
-    const strip = document.createElement('div');
-    strip.id = 'proSecondaryKpiStrip';
-    strip.className = 'pro-secondary-kpi-strip';
-    strip.innerHTML = `
-      <div class="sec-kpi-item">
-        <span class="sec-kpi-lbl">Para Después (Post-corte)</span>
-        <strong class="mono sec-kpi-val" id="secKpiParaDespues">Q 0.00</strong>
-        <span class="sec-kpi-sub mono" id="secKpiParaDespuesUSD">≈ $ 0.00</span>
-      </div>
-      <div class="sec-kpi-divider"></div>
-      <div class="sec-kpi-item">
-        <span class="sec-kpi-lbl">Disponible Total Tarjetas</span>
-        <strong class="mono sec-kpi-val text-green" id="secKpiDisponibleTotal">Q 0.00</strong>
-        <span class="sec-kpi-sub mono" id="secKpiDisponibleTotalUSD">≈ $ 0.00</span>
-      </div>
-    `;
-    grid.insertAdjacentElement('afterend', strip);
-  }
+  const kpiGrid = document.querySelector('.kpi-grid, .stats-grid');
+  if (kpiGrid) kpiGrid.style.gap = '10px';
 }
 
 function setupUnifiedRecurrentesView() {
-  const cuotasViewId = findViewIdByKeyword(['cuota']);
-  const fijosViewId = findViewIdByKeyword(['fijo']);
-  if (!cuotasViewId || !fijosViewId || cuotasViewId === fijosViewId) return;
-
-  const cuotasSec = document.getElementById(cuotasViewId);
-  if (!cuotasSec || document.getElementById('recurrentesSegmentBar')) return;
-
-  const bar = document.createElement('div');
-  bar.id = 'recurrentesSegmentBar';
-  bar.className = 'rec-segment-bar';
-  bar.innerHTML = `
-    <button type="button" class="rec-seg-btn active" data-rec="cuotas" onclick="switchRecurrentesSubTab('cuotas')">
-      Visacuotas y Auto (<span id="recCountCuotas">0</span>)
-    </button>
-    <button type="button" class="rec-seg-btn" data-rec="fijos" onclick="switchRecurrentesSubTab('fijos')">
-      Gastos Fijos (<span id="recCountFijos">0</span>)
-    </button>
-  `;
-  cuotasSec.insertBefore(bar, cuotasSec.firstChild);
-
-  const btnNewCuota = document.getElementById('btnNewCuota');
-  if (btnNewCuota && btnNewCuota.parentElement && !document.getElementById('btnAdvanceAllCuotas')) {
-    const bulkBtn = document.createElement('button');
-    bulkBtn.id = 'btnAdvanceAllCuotas';
-    bulkBtn.type = 'button';
-    bulkBtn.className = 'btn btn-ghost btn-sm';
-    bulkBtn.textContent = '+1 Mes a Cuotas';
-    bulkBtn.title = 'Avanza 1 cuota en todos los planes activos';
-    bulkBtn.onclick = () => advanceAllActiveVisacuotas();
-    btnNewCuota.parentElement.insertBefore(bulkBtn, btnNewCuota);
+  const fijosId = findViewIdByKeyword(['fijo']);
+  const cuotasId = findViewIdByKeyword(['cuota']);
+  if (!fijosId || !cuotasId || fijosId === cuotasId) return;
+  const cuotasSec = document.getElementById(cuotasId);
+  const fijosSec = document.getElementById(fijosId);
+  if (cuotasSec && fijosSec && !document.getElementById('mergedFijosWrapper')) {
+    const wrap = document.createElement('div');
+    wrap.id = 'mergedFijosWrapper';
+    wrap.style.marginTop = '16px';
+    while (fijosSec.firstChild) wrap.appendChild(fijosSec.firstChild);
+    cuotasSec.appendChild(wrap);
   }
 }
 
-window.switchRecurrentesSubTab = function (sub) {
-  activeRecurrentesTab = sub;
-  const cuotasViewId = findViewIdByKeyword(['cuota']);
-  const fijosViewId = findViewIdByKeyword(['fijo']);
-  const cuotasSec = cuotasViewId ? document.getElementById(cuotasViewId) : null;
-  const fijosSec = fijosViewId ? document.getElementById(fijosViewId) : null;
-
-  if (cuotasSec && fijosSec) {
-    const segBar = document.getElementById('recurrentesSegmentBar');
-    if (sub === 'cuotas') {
-      cuotasSec.classList.add('active');
-      fijosSec.classList.remove('active');
-      if (segBar && segBar.parentElement !== cuotasSec) {
-        cuotasSec.insertBefore(segBar, cuotasSec.firstChild);
-      }
-    } else {
-      cuotasSec.classList.remove('active');
-      fijosSec.classList.add('active');
-      if (segBar && segBar.parentElement !== fijosSec) {
-        fijosSec.insertBefore(segBar, fijosSec.firstChild);
-      }
-    }
-  }
-
-  document.querySelectorAll('.rec-seg-btn').forEach(b => {
-    b.classList.toggle('active', b.dataset.rec === sub);
-  });
-};
-
 function buildProMobileNavigation() {
-  const homeId = findViewIdByKeyword(['resumen', 'home', 'inicio']) || getAllViewSections()[0]?.id;
-  const pagosId = findViewIdByKeyword(['pago']);
-  const cuentasId = findViewIdByKeyword(['cuenta', 'tarjeta']);
-  const cuotasId = findViewIdByKeyword(['cuota', 'fijo']);
-  const histId = findViewIdByKeyword(['mov', 'historial', 'tx']);
-
-  const tabs = [
-    homeId && {
-      viewId: homeId,
-      label: 'Inicio',
-      svg: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>`
-    },
-    pagosId && {
-      viewId: pagosId,
-      label: 'Pagar',
-      badgeId: 'dockPagosBadge',
-      svg: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`
-    },
-    cuentasId && {
-      viewId: cuentasId,
-      label: 'Cuentas',
-      svg: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>`
-    },
-    cuotasId && {
-      viewId: cuotasId,
-      label: 'Recurrentes',
-      isRecurrentes: true,
-      svg: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>`
-    },
-    histId && {
-      viewId: histId,
-      label: 'Historial',
-      svg: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>`
-    }
-  ].filter(Boolean);
-
-  if (tabs.length === 0) return;
-
-  document.querySelectorAll('.mobile-nav, .bottom-nav, nav.mobile-tabs').forEach(el => {
-    if (el.id !== 'proMobileDock') el.style.display = 'none';
+  document.querySelectorAll('.mobile-nav, .bottom-nav, .mob-tabs').forEach(el => {
+    if (el.id !== 'proMobileDock') el.remove();
   });
-  const oldMobTab = document.querySelector('.mob-tab');
-  if (oldMobTab && oldMobTab.parentElement && oldMobTab.parentElement.id !== 'proMobileDock') {
-    oldMobTab.parentElement.style.display = 'none';
-  }
-
-  const fijosViewId = findViewIdByKeyword(['fijo']);
-  if (fijosViewId) {
-    document.querySelectorAll(`.nav-tab[data-view="${fijosViewId}"]`).forEach(el => {
-      el.style.display = 'none';
-    });
-  }
-  if (cuotasId) {
-    document.querySelectorAll(`.nav-tab[data-view="${cuotasId}"]`).forEach(el => {
-      el.textContent = 'Recurrentes';
-    });
-  }
-
-  if (!document.getElementById('proMobileDock')) {
-    const dock = document.createElement('nav');
-    dock.id = 'proMobileDock';
-    dock.setAttribute('aria-label', 'Navegación principal');
-
-    dock.innerHTML = tabs.map((t, idx) => `
-      <button type="button" class="pro-dock-btn ${idx === 0 ? 'active' : ''}" data-view="${t.viewId}" ${t.isRecurrentes ? 'data-recurrentes="true"' : ''}>
-        <span class="dock-icon">
-          ${t.svg}
-          ${t.badgeId ? `<span class="dock-badge" id="${t.badgeId}">0</span>` : ''}
-        </span>
-        <span class="dock-label">${t.label}</span>
-      </button>
-    `).join('');
-
-    document.body.appendChild(dock);
-
-    dock.querySelectorAll('.pro-dock-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        if (btn.dataset.recurrentes === 'true') {
-          switchView(btn.dataset.view);
-          switchRecurrentesSubTab(activeRecurrentesTab);
-        } else {
-          switchView(btn.dataset.view);
-        }
-      });
-    });
-  }
 
   if (!document.getElementById('proFabAddTx')) {
     const fab = document.createElement('button');
     fab.id = 'proFabAddTx';
     fab.type = 'button';
-    fab.title = 'Ingresar consumo o movimiento';
-    fab.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span>Consumo</span>`;
-    fab.addEventListener('click', () => openTxModal());
+    fab.innerHTML = '＋ Gasto / Pago';
+    fab.onclick = () => openTxModal();
     document.body.appendChild(fab);
   }
+
+  if (document.getElementById('proMobileDock')) return;
+
+  const homeId = findViewIdByKeyword(['resumen', 'home', 'inicio']) || 'viewHome';
+  const cuentasId = findViewIdByKeyword(['cuenta', 'tarjeta']) || 'viewAccounts';
+  const pagosId = findViewIdByKeyword(['pago']) || 'viewPagos';
+  const cuotasId = findViewIdByKeyword(['cuota']) || 'viewCuotas';
+  const histId = findViewIdByKeyword(['historial', 'mov']) || 'viewHistory';
+
+  const tabs = [
+    { view: homeId, icon: '🏠', label: 'Inicio' },
+    { view: cuentasId, icon: '💳', label: 'Tarjetas' },
+    { view: pagosId, icon: '⚖️', label: 'Cuadre', badgeId: 'dockPagosBadge' },
+    { view: cuotasId, icon: '🔄', label: 'Fijos' },
+    { view: histId, icon: '📜', label: 'Historial' }
+  ];
+
+  const dock = document.createElement('nav');
+  dock.id = 'proMobileDock';
+  dock.innerHTML = tabs.map((t, i) => `
+    <button type="button" class="pro-dock-btn ${i === 0 ? 'active' : ''}" data-view="${t.view}">
+      <span class="dock-icon">${t.icon}${t.badgeId ? `<span class="dock-badge" id="${t.badgeId}">0</span>` : ''}</span>
+      <span class="dock-label">${t.label}</span>
+    </button>
+  `).join('');
+
+  dock.querySelectorAll('.pro-dock-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchView(btn.dataset.view));
+  });
+
+  document.body.appendChild(dock);
 }
 
 function initSwipeNavigation() {
-  if (window.__ledgerSwipeInit) return;
-  window.__ledgerSwipeInit = true;
-
-  let touchStartX = 0;
-  let touchStartY = 0;
-  let ignoreSwipe = false;
-
+  let startX = 0;
+  let startY = 0;
   document.addEventListener('touchstart', e => {
-    if (e.touches.length !== 1) return;
-    const target = e.target;
-    ignoreSwipe = Boolean(
-      target.closest('canvas, dialog, input, select, textarea, .table-wrapper, .tx-table-wrap, #proMobileDock')
-    );
-    touchStartX = e.touches[0].clientX;
-    touchStartY = e.touches[0].clientY;
+    startX = e.changedTouches[0].screenX;
+    startY = e.changedTouches[0].screenY;
   }, { passive: true });
 
   document.addEventListener('touchend', e => {
-    if (ignoreSwipe || e.changedTouches.length !== 1) return;
-    const dx = e.changedTouches[0].clientX - touchStartX;
-    const dy = e.changedTouches[0].clientY - touchStartY;
-
-    if (Math.abs(dx) < 68 || Math.abs(dx) < Math.abs(dy) * 1.45) return;
-
+    const dx = e.changedTouches[0].screenX - startX;
+    const dy = e.changedTouches[0].screenY - startY;
+    if (Math.abs(dx) < 75 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
     const dockBtns = Array.from(document.querySelectorAll('#proMobileDock .pro-dock-btn'));
-    const views = dockBtns.map(b => b.dataset.view);
-    const activeSec = document.querySelector('.view-section.active');
-    if (!activeSec || views.length < 2) return;
-
-    const fijosId = findViewIdByKeyword(['fijo']);
-    const cuotasId = findViewIdByKeyword(['cuota']);
-    const effectiveId = (activeSec.id === fijosId && cuotasId) ? cuotasId : activeSec.id;
-
-    const currentIdx = views.indexOf(effectiveId);
-    if (currentIdx === -1) return;
-
-    if (dx < 0 && currentIdx < views.length - 1) {
-      switchView(views[currentIdx + 1]);
-    } else if (dx > 0 && currentIdx > 0) {
-      switchView(views[currentIdx - 1]);
-    }
+    const activeIdx = dockBtns.findIndex(b => b.classList.contains('active'));
+    if (activeIdx === -1) return;
+    if (dx < 0 && activeIdx < dockBtns.length - 1) switchView(dockBtns[activeIdx + 1].dataset.view);
+    if (dx > 0 && activeIdx > 0) switchView(dockBtns[activeIdx - 1].dataset.view);
   }, { passive: true });
 }
 
 function injectQuickExpenseChips() {
-  const formTx = document.getElementById('formTx');
-  if (!formTx || document.getElementById('quickTxChipsBar')) return;
+  const notaEl = document.getElementById('txNota');
+  if (!notaEl || document.getElementById('proQuickChips')) return;
+  const wrap = document.createElement('div');
+  wrap.id = 'proQuickChips';
+  wrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;';
+  ['Gasolina', 'Comida', 'Supermercado', 'Parqueo', 'Transferencia'].forEach(label => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'btn btn-ghost btn-sm';
+    chip.style.fontSize = '0.73rem';
+    chip.textContent = label;
+    chip.onclick = () => { notaEl.value = label; };
+    wrap.appendChild(chip);
+  });
+  notaEl.parentElement.appendChild(wrap);
+}
 
-  const chips = [
-    { label: '⛽ Gasolina', cat: 'Transporte / Moto', nota: 'Gasolina' },
-    { label: '🍔 Comida', cat: 'Alimentación', nota: 'Comida' },
-    { label: '🅿️ Parqueo', cat: 'Transporte / Moto', nota: 'Parqueo' },
-    { label: '🛒 Súper', cat: 'Compras / Otros', nota: 'Supermercado' },
-    { label: '☕ Antojo', cat: 'Alimentación', nota: 'Café / Snack' }
-  ];
+function enhanceHistoryFiltersAndCSV() {
+  const fType = document.getElementById('filterType');
+  if (!fType || document.getElementById('filterSearch')) return;
+  const bar = fType.parentElement;
+  const search = document.createElement('input');
+  search.id = 'filterSearch';
+  search.type = 'search';
+  search.className = 'hist-search-input';
+  search.placeholder = 'Buscar nota o categoría...';
+  search.oninput = renderTransactionsTable;
+  bar.appendChild(search);
+}
 
-  const bar = document.createElement('div');
-  bar.id = 'quickTxChipsBar';
-  bar.className = 'quick-chips-bar';
-  bar.innerHTML = chips.map((c, idx) => `
-    <button type="button" class="quick-chip-btn" data-chip-idx="${idx}">${c.label}</button>
-  `).join('');
-
-  formTx.insertBefore(bar, formTx.firstChild);
-
-  bar.querySelectorAll('.quick-chip-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const item = chips[Number(btn.dataset.chipIdx)];
-      const tipoEl = document.getElementById('txTipo');
-      if (tipoEl && tipoEl.value !== 'gasto') {
-        tipoEl.value = 'gasto';
-        toggleTxFields();
+function cleanRedundantDOMTexts() {
+  document.querySelectorAll('.acc-card').forEach(card => {
+    card.querySelectorAll('div, span').forEach(el => {
+      if (el.children.length === 0 && el.textContent.trim() === 'DEBITO') {
+        el.remove();
       }
-      const catEl = document.getElementById('txCategoria');
-      if (catEl) {
-        const match = Array.from(catEl.options).find(o => o.value.toLowerCase().includes(item.cat.split(' ')[0].toLowerCase()));
-        if (match) catEl.value = match.value;
-      }
-      const notaEl = document.getElementById('txNota');
-      if (notaEl && !notaEl.value.trim()) {
-        notaEl.value = item.nota;
-      }
-      const montoEl = document.getElementById('txMonto');
-      if (montoEl) montoEl.focus();
     });
   });
 }
 
-function enhanceHistoryFiltersAndCSV() {
-  const filterAcc = document.getElementById('filterAccount');
-  if (!filterAcc || document.getElementById('filterSearch')) return;
-
-  const filterBar = filterAcc.parentElement;
-  if (!filterBar) return;
-
-  const searchInput = document.createElement('input');
-  searchInput.type = 'search';
-  searchInput.id = 'filterSearch';
-  searchInput.placeholder = 'Buscar nota o categoría...';
-  searchInput.className = 'hist-search-input';
-  searchInput.addEventListener('input', renderTransactionsTable);
-
-  const periodSelect = document.createElement('select');
-  periodSelect.id = 'filterPeriod';
-  periodSelect.innerHTML = `
-    <option value="ALL">Todo el historial</option>
-    <option value="QUINCENA">Esta quincena</option>
-    <option value="MES">Este mes</option>
-  `;
-  periodSelect.addEventListener('change', renderTransactionsTable);
-
-  const exportBtn = document.createElement('button');
-  exportBtn.type = 'button';
-  exportBtn.id = 'btnExportCSV';
-  exportBtn.className = 'btn btn-ghost btn-sm';
-  exportBtn.textContent = '↓ CSV';
-  exportBtn.title = 'Descargar movimientos en Excel/CSV';
-  exportBtn.addEventListener('click', exportTransactionsCSV);
-
-  filterBar.appendChild(searchInput);
-  filterBar.appendChild(periodSelect);
-  filterBar.appendChild(exportBtn);
-
-  const tableWrap = filterBar.nextElementSibling;
-  if (tableWrap && !document.getElementById('histSummaryStrip')) {
-    const summaryStrip = document.createElement('div');
-    summaryStrip.id = 'histSummaryStrip';
-    summaryStrip.className = 'hist-summary-strip';
-    filterBar.parentElement.insertBefore(summaryStrip, tableWrap);
-  }
-}
-
-window.exportTransactionsCSV = function () {
-  if (state.transactions.length === 0) {
-    showToast('No hay movimientos para exportar', 'warn');
-    return;
-  }
-  const accMap = Object.fromEntries(state.accounts.map(a => [a.id, a.nombre]));
-  const rows = [['Fecha', 'Tipo', 'Concepto', 'Categoria', 'Cuenta', 'Destino', 'Moneda', 'Monto', 'Equivalente_GTQ']];
-
-  [...state.transactions]
-    .sort((a, b) => b.fecha.localeCompare(a.fecha))
-    .forEach(tx => {
-      rows.push([
-        tx.fecha,
-        tx.tipo,
-        `"${(tx.nota || '').replace(/"/g, '""')}"`,
-        `"${(tx.categoria || '').replace(/"/g, '""')}"`,
-        `"${(accMap[tx.cuentaId] || '').replace(/"/g, '""')}"`,
-        `"${(accMap[tx.tarjetaDestinoId] || '').replace(/"/g, '""')}"`,
-        tx.moneda || 'GTQ',
-        Number(tx.monto || 0).toFixed(2),
-        toGTQ(tx.monto, tx.moneda, tx.tasaCambio).toFixed(2)
-      ]);
-    });
-
-  const csvContent = '\uFEFF' + rows.map(r => r.join(',')).join('\n');
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `ledger_movimientos_${formatISO(today)}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
-  showToast('Archivo CSV descargado');
-};
-
-function cleanRedundantDOMTexts() {
-  const kpiLiq = document.getElementById('kpiLiquidez');
-  if (kpiLiq && kpiLiq.parentElement) {
-    kpiLiq.parentElement.querySelectorAll('.kpi-sub:not(.kpi-usd-sub)').forEach(el => {
-      if (el.textContent.includes('Efectivo + Débito')) el.remove();
-    });
-  }
-}
-
+// =========================================================
+// 3. INYECCIÓN DE ESTILOS Y CONTENEDORES EXTRA
+// =========================================================
 function ensureExtraStylesAndContainers() {
-  if (!document.getElementById('ledger-due-styles')) {
+  if (!document.getElementById('proLedgerExtraStyles')) {
     const style = document.createElement('style');
-    style.id = 'ledger-due-styles';
+    style.id = 'proLedgerExtraStyles';
     style.textContent = `
-      html, body {
-        max-width: 100vw;
-        overflow-x: hidden;
-      }
-      *, *::before, *::after {
-        box-sizing: border-box;
-      }
-
-      /* Menú superior siempre visible y estilizado */
-      header, .topbar, .app-header, .top-bar {
-        display: flex !important;
-        align-items: center !important;
-        justify-content: space-between !important;
-        flex-wrap: wrap !important;
-        gap: 8px !important;
-        background: #11141d !important;
-        border-bottom: 1px solid #232836 !important;
-        color: #f3f4f6 !important;
-        visibility: visible !important;
-        opacity: 1 !important;
-      }
-      header nav, .nav-tabs, .header-nav, .header-actions {
-        display: flex !important;
-        align-items: center !important;
-        gap: 6px !important;
-        flex-wrap: wrap !important;
-        visibility: visible !important;
-        opacity: 1 !important;
-      }
-      .nav-tab {
-        color: #e5e7eb !important;
-        background: #181d2a;
-        border: 1px solid #283044;
-        padding: 6px 11px;
-        border-radius: 9px;
-        font-size: 0.82rem;
-        font-weight: 600;
-        cursor: pointer;
-      }
-      .nav-tab.active {
-        background: #10b981 !important;
-        border-color: #10b981 !important;
-        color: #051b11 !important;
-      }
-
-      /* Tema oscuro forzado en todos los <dialog> (elimina fondo blanco nativo) */
-      dialog,
-      #proIncomeAdvisorDialog,
-      #proConfirmDialog {
-        background: #131722 !important;
-        color: #f3f4f6 !important;
-        border: 1px solid #2b3348 !important;
-        border-radius: 16px !important;
-        padding: 18px !important;
-        max-width: 520px;
-        width: min(94vw, 520px);
-        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.82) !important;
-      }
-      dialog::backdrop,
-      #proIncomeAdvisorDialog::backdrop,
-      #proConfirmDialog::backdrop {
-        background: rgba(5, 8, 15, 0.82) !important;
-        backdrop-filter: blur(4px);
-      }
-
-      /* Toasts flotantes */
-      #proToastContainer {
-        position: fixed;
-        top: 14px;
-        left: 50%;
-        transform: translateX(-50%);
-        z-index: 9999;
+      .debit-clean-balance {
         display: flex;
-        flex-direction: column;
-        gap: 8px;
-        pointer-events: none;
-        width: min(92vw, 380px);
-      }
-      .pro-toast {
-        background: rgba(19, 22, 31, 0.96);
-        backdrop-filter: blur(10px);
-        border: 1px solid rgba(16, 185, 129, 0.45);
-        color: #f3f4f6;
-        padding: 10px 14px;
-        border-radius: 12px;
-        font-size: 0.84rem;
-        font-weight: 500;
-        display: flex;
-        align-items: center;
-        gap: 9px;
-        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
-        opacity: 0;
-        transform: translateY(-10px);
-        transition: opacity 0.22s ease, transform 0.22s ease;
-      }
-      .pro-toast.show { opacity: 1; transform: translateY(0); }
-      .pro-toast.warn { border-color: rgba(245, 158, 11, 0.55); }
-      .pro-toast.error { border-color: rgba(239, 68, 68, 0.55); }
-      .pro-toast-icon {
-        width: 20px;
-        height: 20px;
-        border-radius: 999px;
-        background: rgba(16, 185, 129, 0.16);
-        color: #10b981;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        font-weight: 700;
-        font-size: 0.75rem;
-        flex-shrink: 0;
-      }
-      .pro-toast.warn .pro-toast-icon { background: rgba(245, 158, 11, 0.18); color: #f59e0b; }
-      .pro-toast.error .pro-toast-icon { background: rgba(239, 68, 68, 0.18); color: #ef4444; }
-
-      /* Controles del Header */
-      .pro-header-actions {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        margin-left: auto;
-        flex-shrink: 0;
-      }
-      .pro-icon-pill {
-        position: relative;
-        background: #161a24;
-        border: 1px solid #262b38;
-        color: #9ca3af;
-        width: 34px;
-        height: 34px;
-        border-radius: 10px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        flex-shrink: 0;
-      }
-      .pro-icon-pill.active, .pro-icon-pill:active {
-        color: #10b981;
-        border-color: #10b981;
-      }
-      .pro-bell-badge {
-        position: absolute;
-        top: -4px;
-        right: -4px;
-        background: #ef4444;
-        color: #fff;
-        font-size: 0.6rem;
-        font-weight: 700;
-        padding: 1px 4px;
-        border-radius: 999px;
-        line-height: 1.1;
-      }
-      .pro-bell-badge.hidden { display: none !important; }
-
-      /* Banner preventivo en Inicio */
-      .pro-alert-banner {
-        background: rgba(245, 158, 11, 0.08);
-        border: 1px solid rgba(245, 158, 11, 0.35);
-        border-left: 3px solid #f59e0b;
-        border-radius: 11px;
-        padding: 10px 12px;
-        margin-bottom: 10px;
-        display: flex;
-        align-items: center;
         justify-content: space-between;
-        gap: 10px;
-        flex-wrap: wrap;
-        font-size: 0.8rem;
-      }
-      .pro-alert-banner.urgent {
-        background: rgba(239, 68, 68, 0.09);
-        border-color: rgba(239, 68, 68, 0.38);
-        border-left-color: #ef4444;
-      }
-
-      /* Tira secundaria de KPIs en Inicio */
-      .pro-secondary-kpi-strip {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        background: #13161f;
-        border: 1px solid #232836;
-        border-radius: 12px;
-        padding: 10px 14px;
-        margin: -4px 0 12px 0;
-        gap: 10px;
-      }
-      .sec-kpi-item {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-        min-width: 0;
-      }
-      .sec-kpi-lbl { font-size: 0.71rem; color: #9ca3af; }
-      .sec-kpi-val { font-size: 0.92rem; color: #f3f4f6; }
-      .sec-kpi-sub { font-size: 0.68rem; color: #6b7280; }
-      .sec-kpi-divider { width: 1px; height: 28px; background: #232836; flex-shrink: 0; }
-
-      /* Tarjeta compacta de próximo vencimiento en Inicio */
-      .home-urgent-card {
-        background: #0f1219;
-        border: 1px solid #232733;
-        border-left: 3px solid #f59e0b;
-        border-radius: 11px;
+        align-items: flex-end;
         padding: 12px;
         margin-top: 8px;
+        border-radius: 10px;
+        background: rgba(16, 185, 129, 0.06);
+        border: 1px solid rgba(16, 185, 129, 0.22);
+      }
+      .tx-pay-summary-box {
+        background: #0d111a;
+        border: 1px solid #263044;
+        border-radius: 10px;
+        padding: 10px 12px;
+        margin: 8px 0;
+        font-size: 0.82rem;
+      }
+      .pro-alert-banner {
         display: flex;
-        flex-direction: column;
+        justify-content: space-between;
+        align-items: center;
         gap: 10px;
+        padding: 11px 14px;
+        border-radius: 12px;
+        background: rgba(245, 158, 11, 0.12);
+        border: 1px solid rgba(245, 158, 11, 0.45);
+        margin-bottom: 12px;
+        flex-wrap: wrap;
+      }
+      .pro-alert-banner.urgent {
+        background: rgba(239, 68, 68, 0.14);
+        border-color: rgba(239, 68, 68, 0.55);
+      }
+      .buy-window-card, .sim-card, .salary-cov-box {
+        background: #111520;
+        border: 1px solid #232836;
+        border-radius: 14px;
+        padding: 14px;
+        margin-bottom: 14px;
+      }
+      .sim-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 10px;
+      }
+      .sim-grid-inputs {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+      .sim-field { display: flex; flex-direction: column; gap: 4px; }
+      .sim-field label { font-size: 0.74rem; color: #9ca3af; }
+      .sim-results-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+        background: #0b0e14;
+        border: 1px solid #1f2533;
+        border-radius: 10px;
+        padding: 12px;
+      }
+      .sim-actions {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-top: 10px;
+        flex-wrap: wrap;
+      }
+      .home-urgent-card {
+        background: #0d111a;
+        border: 1px solid #262e40;
+        border-left: 3px solid #f59e0b;
+        border-radius: 12px;
+        padding: 12px;
+        margin-top: 10px;
       }
       .home-urgent-card.urgent { border-left-color: #ef4444; }
       .home-urgent-card.clear { border-left-color: #10b981; }
@@ -846,274 +322,66 @@ function ensureExtraStylesAndContainers() {
         display: flex;
         justify-content: space-between;
         align-items: flex-start;
-        gap: 8px;
-        flex-wrap: wrap;
+        gap: 10px;
       }
       .home-urgent-footer {
         display: flex;
         justify-content: space-between;
         align-items: center;
         gap: 8px;
+        margin-top: 10px;
         padding-top: 8px;
-        border-top: 1px dashed #232733;
-        flex-wrap: wrap;
-      }
-
-      /* Selector interno de Recurrentes */
-      .rec-segment-bar {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 6px;
-        background: #0b0e14;
-        border: 1px solid #232836;
-        padding: 4px;
-        border-radius: 11px;
-        margin-bottom: 12px;
-      }
-      .rec-seg-btn {
-        background: transparent;
-        border: none;
-        color: #9ca3af;
-        padding: 8px 10px;
-        border-radius: 8px;
-        font-size: 0.8rem;
-        font-weight: 600;
-        cursor: pointer;
-        transition: background 0.15s ease, color 0.15s ease;
-      }
-      .rec-seg-btn.active {
-        background: #1a202e;
-        color: #10b981;
-      }
-
-      /* Chips rápidos en modal de Consumo */
-      .quick-chips-bar {
-        display: flex;
-        gap: 6px;
-        overflow-x: auto;
-        padding-bottom: 8px;
-        margin-bottom: 8px;
-        border-bottom: 1px dashed #232836;
-        scrollbar-width: none;
-      }
-      .quick-chips-bar::-webkit-scrollbar { display: none; }
-      .quick-chip-btn {
-        background: #161a24;
-        border: 1px solid #262b38;
-        color: #e5e7eb;
-        border-radius: 999px;
-        padding: 5px 11px;
-        font-size: 0.76rem;
-        white-space: nowrap;
-        cursor: pointer;
-        flex-shrink: 0;
-      }
-      .quick-chip-btn:active {
-        border-color: #10b981;
-        color: #10b981;
-      }
-
-      /* Buscador y resumen en Historial */
-      .hist-search-input {
-        flex: 1 1 160px;
-        min-width: 140px;
-        background: #0b0e14;
-        border: 1px solid #262b38;
-        color: #f3f4f6;
-        border-radius: 8px;
-        padding: 7px 10px;
-        font-size: 0.82rem;
-      }
-      .hist-summary-strip {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 8px;
-        background: #0f1219;
-        border: 1px solid #232733;
-        border-radius: 9px;
-        padding: 8px 12px;
-        margin: 8px 0;
-        font-size: 0.78rem;
-        color: #9ca3af;
-      }
-
-      /* Selector de enfoque en Control de Sueldo */
-      .q-focus-bar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        margin-top: 10px;
-        padding-top: 10px;
         border-top: 1px dashed #232836;
         flex-wrap: wrap;
       }
-      .q-focus-select {
-        background: #0b0e14;
-        border: 1px solid #262b38;
-        color: #f3f4f6;
-        border-radius: 8px;
-        padding: 6px 10px;
-        font-size: 0.78rem;
-        max-width: 100%;
-      }
-
-      /* Barra reubicada dentro de Control de Sueldo */
-      .q-params-bar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        margin-top: 10px;
-        padding-top: 10px;
-        border-top: 1px dashed #232836;
-        font-size: 0.78rem;
-        color: #9ca3af;
-        flex-wrap: wrap;
-      }
-
-      /* Asesor de Compra + Detector de Exceso + Anti-Impulsos */
       .advisor-inputs-row {
         display: grid;
-        grid-template-columns: 1fr 94px;
+        grid-template-columns: 1fr 110px;
         gap: 8px;
         margin-bottom: 8px;
       }
       .adv-card-row {
-        background: #0f131c;
-        border: 1px solid #252c3f;
-        border-radius: 11px;
-        padding: 11px 12px;
+        background: #0b0e14;
+        border: 1px solid #232836;
+        border-radius: 10px;
+        padding: 10px;
         margin-bottom: 8px;
       }
-      .adv-card-row.is-best {
-        border-color: #10b981;
-        background: rgba(16, 185, 129, 0.08);
-      }
-      .adv-card-row.is-over-limit {
-        border-color: #ef4444;
-        background: rgba(239, 68, 68, 0.10);
-      }
-      .adv-card-row.is-over-alert {
-        border-color: #f59e0b;
-        background: rgba(245, 158, 11, 0.09);
-      }
+      .adv-card-row.is-best { border-color: rgba(16, 185, 129, 0.55); }
+      .adv-card-row.is-over-alert { border-color: rgba(245, 158, 11, 0.55); }
+      .adv-card-row.is-over-limit { border-color: rgba(239, 68, 68, 0.60); }
       .adv-reality-check {
-        background: linear-gradient(135deg, #1a1f2e 0%, #131722 100%);
-        border: 1px solid #303952;
-        border-left: 4px solid #f59e0b;
-        border-radius: 11px;
-        padding: 11px 13px;
-        margin-top: 10px;
-        font-size: 0.84rem;
-        line-height: 1.45;
+        background: rgba(245, 158, 11, 0.08);
+        border: 1px solid rgba(245, 158, 11, 0.35);
+        border-radius: 10px;
+        padding: 10px 12px;
+        margin-top: 8px;
+        font-size: 0.82rem;
+        line-height: 1.4;
       }
       .adv-btn-freeze {
-        background: #1e293b;
-        color: #fbbf24;
-        border: 1px solid #475569;
-        padding: 7px 11px;
-        border-radius: 9px;
-        font-weight: 600;
-        font-size: 0.79rem;
-        cursor: pointer;
         margin-top: 8px;
+        background: #1e293b;
+        color: #93c5fd;
+        border: 1px solid #334155;
+        border-radius: 8px;
+        padding: 6px 10px;
+        font-size: 0.78rem;
+        cursor: pointer;
       }
-
-      /* Badges de cargos automáticos en tarjetas */
       .card-auto-strip {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
         background: rgba(59, 130, 246, 0.08);
         border: 1px solid rgba(59, 130, 246, 0.25);
         border-radius: 8px;
-        padding: 6px 9px;
+        padding: 6px 10px;
         margin-top: 6px;
-        font-size: 0.74rem;
+        font-size: 0.76rem;
         color: #93c5fd;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 6px;
         flex-wrap: wrap;
-      }
-
-      .sim-card, .buy-window-card {
-        background: #13161f;
-        border: 1px solid #232836;
-        border-radius: 14px;
-        padding: 14px;
-        margin: 12px 0;
-        width: 100%;
-        max-width: 100%;
-        overflow: hidden;
-      }
-      .sim-card { border-color: rgba(16,185,129,0.35); }
-      .sim-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
-        gap: 10px;
-        flex-wrap: wrap;
-        margin-bottom: 12px;
-      }
-      .sim-grid-inputs {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-        gap: 10px;
-        margin-bottom: 14px;
-      }
-      .sim-field { min-width: 0; }
-      .sim-field label {
-        display: block;
-        font-size: 0.74rem;
-        color: #9ca3af;
-        margin-bottom: 4px;
-      }
-      .sim-field input, .sim-field select, .buy-card-select {
-        width: 100%;
-        max-width: 100%;
-        min-width: 0;
-        background: #0b0e14;
-        border: 1px solid #262b38;
-        color: #f3f4f6;
-        border-radius: 9px;
-        padding: 9px 10px;
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.85rem;
-      }
-      .buy-card-select { width: auto; min-width: 180px; }
-      .sim-field input:focus, .sim-field select:focus, .buy-card-select:focus {
-        outline: none;
-        border-color: #10b981;
-      }
-      .sim-results-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-        gap: 10px;
-        padding: 12px;
-        background: #0b0e14;
-        border: 1px solid #232733;
-        border-radius: 10px;
-      }
-      .sim-actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        margin-top: 10px;
-        padding-top: 10px;
-        border-top: 1px solid #232733;
-        font-size: 0.78rem;
-        color: #9ca3af;
-        align-items: center;
-        justify-content: space-between;
-      }
-      .salary-cov-box {
-        background: #0f1219;
-        border: 1px solid #232733;
-        border-radius: 10px;
-        padding: 12px;
-        margin-top: 10px;
       }
       .salary-cov-grid {
         display: grid;
@@ -1164,9 +432,9 @@ function ensureExtraStylesAndContainers() {
         font-size: 0.65rem;
         padding: 1px 5px;
         border-radius: 4px;
-        background: rgba(245, 158, 11, 0.16);
-        color: #fbbf24;
-        border: 1px solid rgba(245, 158, 11, 0.35);
+        background: rgba(59, 130, 246, 0.16);
+        color: #93c5fd;
+        border: 1px solid rgba(59, 130, 246, 0.35);
         margin-left: 4px;
       }
       .buy-legend {
@@ -1228,6 +496,16 @@ function ensureExtraStylesAndContainers() {
       #proMobileDock { display: none; }
 
       @media (max-width: 820px) {
+        /* Ocultar el menú superior de pestañas en móvil para dejar solo el dock inferior */
+        header nav,
+        .nav-tabs,
+        .header-nav,
+        .topbar nav,
+        .app-header nav,
+        #mainNav {
+          display: none !important;
+        }
+
         #proMobileDock {
           position: fixed;
           left: 0;
@@ -1317,8 +595,6 @@ function ensureExtraStylesAndContainers() {
           gap: 10px !important;
         }
         .acc-card { padding: 12px !important; border-radius: 12px !important; }
-        .acc-top { flex-wrap: wrap !important; gap: 6px !important; }
-        .acc-top-right { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
         .acc-amounts-3, .usd-sub-box {
           grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
           gap: 8px !important;
@@ -1380,7 +656,6 @@ function ensureExtraStylesAndContainers() {
   enhanceHistoryFiltersAndCSV();
   cleanRedundantDOMTexts();
 
-  // Banner de alertas preventivas en Inicio
   const homeSec = document.getElementById(findViewIdByKeyword(['resumen', 'home', 'inicio']) || '');
   if (homeSec && !document.getElementById('homePreventiveAlertMount')) {
     const alertDiv = document.createElement('div');
@@ -1415,15 +690,15 @@ function ensureExtraStylesAndContainers() {
     manualAvailQField.className = 'form-group';
     manualAvailQField.id = 'fieldManualDispQ';
     manualAvailQField.innerHTML = `
-      <label for="accManualDispQ">Disponible Manual según Banco (Q)</label>
-      <input type="number" step="0.01" id="accManualDispQ" placeholder="Vacío = calcular automático">
+      <label for="accManualDispQ">Disponible Real en Banco Hoy (Q) — Se ajusta dinámicamente después</label>
+      <input type="number" step="0.01" id="accManualDispQ" placeholder="Vacío = calcular solo por movimientos">
     `;
 
     const manualAvailUsdField = document.createElement('div');
     manualAvailUsdField.className = 'form-group';
     manualAvailUsdField.id = 'fieldManualDispUSD';
     manualAvailUsdField.innerHTML = `
-      <label for="accManualDispUSD">Disponible Manual según Banco ($ USD)</label>
+      <label for="accManualDispUSD">Disponible Real en Banco Hoy ($ USD)</label>
       <input type="number" step="0.01" id="accManualDispUSD" placeholder="Vacío = vinculado al disponible en Q">
     `;
 
@@ -1437,7 +712,6 @@ function ensureExtraStylesAndContainers() {
     }
   }
 
-  // En Inicio: gráfico 30 días + Asesor "¿En qué tarjeta comprar?" + tarjeta compacta próximo pago
   const homeBlock = findCardBoxByHeadingText('Qué Tarjeta Pagar, Cuánto y Cobertura');
   if (homeBlock) {
     if (!document.getElementById('buyWindowChartMount') && homeBlock.parentElement) {
@@ -1558,7 +832,9 @@ function loadCache() {
             moneda: a.moneda || 'GTQ',
             limiteUSD: Number(a.limiteUSD || 0),
             disponibleManualQ: parseNullableNum(a.disponibleManualQ),
-            disponibleManualUSD: parseNullableNum(a.disponibleManualUSD)
+            disponibleManualUSD: parseNullableNum(a.disponibleManualUSD),
+            manualBaseDeudaQ: parseNullableNum(a.manualBaseDeudaQ),
+            manualBaseDeudaUSD: parseNullableNum(a.manualBaseDeudaUSD)
           })),
           transactions: parsed.transactions || [],
           cuotas: parsed.cuotas || [],
@@ -1577,6 +853,8 @@ function loadCache() {
           limiteUSD: 0,
           disponibleManualQ: null,
           disponibleManualUSD: null,
+          manualBaseDeudaQ: null,
+          manualBaseDeudaUSD: null,
           limiteAlerta: a.limiteAlerta || 0
         })),
         transactions: (oldData.transactions || []).map(t => ({
@@ -1707,20 +985,29 @@ async function syncWithSupabase() {
         return;
       }
 
-      state.accounts = accRes.data.map(a => ({
-        id: a.id,
-        nombre: a.nombre,
-        tipo: a.tipo,
-        moneda: a.moneda || 'GTQ',
-        saldoInicial: Number(a.saldo_inicial || 0),
-        limite: Number(a.limite || 0),
-        limiteUSD: Number(a.limite_usd || 0),
-        disponibleManualQ: parseNullableNum(a.disponible_manual_q),
-        disponibleManualUSD: parseNullableNum(a.disponible_manual_usd),
-        diaCorte: Number(a.dia_corte || 8),
-        diaPago: Number(a.dia_pago || 2),
-        limiteAlerta: Number(a.limite_alerta || 0)
-      }));
+      const prevAccMap = Object.fromEntries(state.accounts.map(a => [a.id, a]));
+
+      state.accounts = accRes.data.map(a => {
+        const prev = prevAccMap[a.id];
+        const manQ = parseNullableNum(a.disponible_manual_q);
+        const manUSD = parseNullableNum(a.disponible_manual_usd);
+        return {
+          id: a.id,
+          nombre: a.nombre,
+          tipo: a.tipo,
+          moneda: a.moneda || 'GTQ',
+          saldoInicial: Number(a.saldo_inicial || 0),
+          limite: Number(a.limite || 0),
+          limiteUSD: Number(a.limite_usd || 0),
+          disponibleManualQ: manQ,
+          disponibleManualUSD: manUSD,
+          manualBaseDeudaQ: manQ !== null ? (prev?.manualBaseDeudaQ ?? null) : null,
+          manualBaseDeudaUSD: manUSD !== null ? (prev?.manualBaseDeudaUSD ?? null) : null,
+          diaCorte: Number(a.dia_corte || 8),
+          diaPago: Number(a.dia_pago || 2),
+          limiteAlerta: Number(a.limite_alerta || 0)
+        };
+      });
 
       state.transactions = txRes.data.map(t => ({
         id: t.id,
@@ -1837,7 +1124,7 @@ function getNextOccurrenceDate(dayOfMonth) {
 }
 
 // =========================================================
-// 7. MOTOR BANCARIO BIMONEDA VINCULADO (Q <-> USD) + RECURRENTES
+// 7. MOTOR BANCARIO BIMONEDA DINÁMICO (Q <-> USD) + RECURRENTES
 // =========================================================
 function getCardVisacuotasMetrics(cardId) {
   const plans = state.cuotas.filter(c => c.cuentaId === cardId && c.tipoPlan === 'visacuota');
@@ -2004,9 +1291,17 @@ function getCardCycleMetrics(card) {
   const paraDespuesUSD = Math.max(0, consumosPostCorteUSD);
   const deudaTotalUSD = saldoAlCorteUSD + paraDespuesUSD;
 
+  // Disponible dinámico: si se ingresó disponible real en banco, se ancla como base y sigue variando con cada compra/pago posterior
   const disponibleCalcQ = Math.max(0, card.limite - deudaTotalLimite);
   const hasManualQ = card.disponibleManualQ !== null && card.disponibleManualQ !== undefined;
-  const disponible = hasManualQ ? Math.max(0, Number(card.disponibleManualQ)) : disponibleCalcQ;
+  let disponible = disponibleCalcQ;
+  if (hasManualQ) {
+    if (card.manualBaseDeudaQ === null || card.manualBaseDeudaQ === undefined) {
+      card.manualBaseDeudaQ = deudaTotalLimite;
+    }
+    const variacionDeudaQ = deudaTotalLimite - Number(card.manualBaseDeudaQ || 0);
+    disponible = Math.max(0, Math.min(card.limite, Number(card.disponibleManualQ) - variacionDeudaQ));
+  }
 
   const limiteUSD = Number(card.limiteUSD || 0);
   const limiteVinculadoUSD = limiteUSD > 0 ? limiteUSD : toUSD(card.limite);
@@ -2014,7 +1309,14 @@ function getCardCycleMetrics(card) {
     ? Math.max(0, limiteUSD - deudaTotalUSD)
     : toUSD(disponible);
   const hasManualUSD = card.disponibleManualUSD !== null && card.disponibleManualUSD !== undefined;
-  const disponibleUSD = hasManualUSD ? Math.max(0, Number(card.disponibleManualUSD)) : disponibleCalcUSD;
+  let disponibleUSD = disponibleCalcUSD;
+  if (hasManualUSD) {
+    if (card.manualBaseDeudaUSD === null || card.manualBaseDeudaUSD === undefined) {
+      card.manualBaseDeudaUSD = deudaTotalUSD;
+    }
+    const variacionDeudaUSD = deudaTotalUSD - Number(card.manualBaseDeudaUSD || 0);
+    disponibleUSD = Math.max(0, Number(card.disponibleManualUSD) - variacionDeudaUSD);
+  }
 
   const usadoSobreLimiteQ = hasManualQ ? Math.max(0, card.limite - disponible) : deudaTotalLimite;
   const utilizacion = card.limite > 0 ? (usadoSobreLimiteQ / card.limite) * 100 : 0;
@@ -2239,7 +1541,7 @@ function renderBuyWindowChartSection() {
 }
 
 // =========================================================
-// 8B. ASESOR "¿EN QUÉ TARJETA CONVIENE COMPRAR?" (SIN CERRAR TECLADO)
+// 8B. ASESOR "¿EN QUÉ TARJETA CONVIENE COMPRAR?"
 // =========================================================
 function getFrozenPurchases() {
   try {
@@ -2301,7 +1603,6 @@ function renderPurchaseAdvisorCard() {
   const mount = document.getElementById('purchaseAdvisorMount');
   if (!mount) return;
 
-  // IMPORTANTE: Si el input ya existe, NO reconstruir el DOM del contenedor para que el teclado móvil NO se cierre
   if (document.getElementById('advPurchaseAmount')) {
     updatePurchaseAdvisorResults();
     return;
@@ -2437,7 +1738,6 @@ function updatePurchaseAdvisorResults() {
     const nuevoSaldo = usadoActual + amountGTQ;
     const excesoLimite = limiteTotal > 0 ? Math.max(0, nuevoSaldo - limiteTotal) : 0;
 
-    // Tope personal de alerta configurado en la tarjeta
     const topeAlerta = Number(cc.limiteAlerta || 0);
     const gastoCicloActual = m.saldoAlCorte + m.paraDespues;
     const nuevoGastoCiclo = gastoCicloActual + amountGTQ;
@@ -2534,7 +1834,6 @@ function updatePurchaseAdvisorResults() {
     `;
   }).join('');
 
-  // Conciencia real del gasto: horas de trabajo + porcentaje de quincena + impacto anual
   const sueldoQuincenal = Number(settings.baseQuincena || 2029);
   const pagoPorHora = sueldoQuincenal > 0 ? sueldoQuincenal / 104 : 19.5;
   const horasTrabajo = amountGTQ / pagoPorHora;
@@ -2669,7 +1968,7 @@ window.openIncomeAdvisorModal = function (incomeAmountGTQ = null, accountName = 
 };
 
 // =========================================================
-// 9. SIMULADOR Y CUADRE REAL CON BANCA VIRTUAL (Q + USD + LÍMITE)
+// 9. SIMULADOR Y CUADRE REAL CON BANCA VIRTUAL (DINÁMICO)
 // =========================================================
 let simState = {
   cardId: '',
@@ -2706,7 +2005,7 @@ function initSimulatorDefaults(forceCardId = null) {
     postCorte: m.paraDespues.toFixed(2),
     pagado: m.pagosPostCorte.toFixed(2),
     deudaUSD: m.deudaTotalUSD.toFixed(2),
-    dispManualQ: cc.disponibleManualQ !== null && cc.disponibleManualQ !== undefined ? Number(cc.disponibleManualQ).toFixed(2) : '',
+    dispManualQ: m.disponible.toFixed(2),
     sueldoSim: Number(settings.baseQuincena || 2029).toFixed(2)
   };
 }
@@ -2768,9 +2067,8 @@ function updateSimulatorOutput() {
   const deltaCorte = Number((realCortePasado - m.saldoBrutoCorte).toFixed(2));
   const deltaPost = Number((realPostCorte - m.paraDespues).toFixed(2));
   const deltaPago = Number((realPagado - m.pagosPostCorte).toFixed(2));
-  const prevManualStr = cc.disponibleManualQ !== null && cc.disponibleManualQ !== undefined ? Number(cc.disponibleManualQ).toFixed(2) : '';
-  const changedManualDisp = simState.dispManualQ !== prevManualStr;
-  const hayDiferencia = Math.abs(deltaCorte) >= 0.01 || Math.abs(deltaPost) >= 0.01 || Math.abs(deltaPago) >= 0.01 || changedManualDisp;
+  const changedDisp = manualDispInput !== null && Number.isFinite(manualDispInput) && Math.abs(manualDispInput - m.disponible) >= 0.01;
+  const hayDiferencia = Math.abs(deltaCorte) >= 0.01 || Math.abs(deltaPost) >= 0.01 || Math.abs(deltaPago) >= 0.01 || changedDisp;
 
   outEl.innerHTML = `
     <div class="sim-results-grid">
@@ -2792,7 +2090,7 @@ function updateSimulatorOutput() {
         <div class="due-date-meta">Cubre <strong>${pctSueldoCubre.toFixed(0)}%</strong></div>
       </div>
       <div>
-        <div class="acc-metric-label">Disponible Real ${manualDispInput !== null && Number.isFinite(manualDispInput) ? '<span class="manual-badge">M</span>' : ''}</div>
+        <div class="acc-metric-label">Disponible Real</div>
         <div class="acc-metric-val mono text-green">${formatMoney(disponibleSimulado)}</div>
         <div class="due-date-meta">≈ ${formatMoney(dispUSDSimulado, 'USD')}</div>
       </div>
@@ -2802,7 +2100,7 @@ function updateSimulatorOutput() {
       <div class="due-date-meta">
         ${creditCards.length === 0
           ? 'Crea tu tarjeta en Cuentas para guardar el cuadre.'
-          : (hayDiferencia ? 'Hay cambios listos para aplicar a tu tarjeta.' : '✓ Sincronizado con tu tarjeta real.')}
+          : (hayDiferencia ? 'Hay ajustes listos para aplicar dinámicamente a tu tarjeta.' : '✓ Sincronizado y variando dinámicamente con tus gastos.')}
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; width:100%;">
         <button type="button" class="btn btn-ghost btn-sm" onclick="resetSimulatorToReal()">Restaurar</button>
@@ -2833,10 +2131,9 @@ window.applySimulationToRealAccount = function () {
   const deltaCorte = Number((realCortePasado - m.saldoBrutoCorte).toFixed(2));
   const deltaPost = Number((realPostCorte - m.paraDespues).toFixed(2));
   const deltaPago = Number((realPagado - m.pagosPostCorte).toFixed(2));
-  const prevManualStr = cc.disponibleManualQ !== null && cc.disponibleManualQ !== undefined ? Number(cc.disponibleManualQ).toFixed(2) : '';
-  const changedManualDisp = simState.dispManualQ !== prevManualStr;
+  const changedDisp = manualDispVal !== null && Number.isFinite(manualDispVal) && Math.abs(manualDispVal - m.disponible) >= 0.01;
 
-  if (Math.abs(deltaCorte) < 0.01 && Math.abs(deltaPost) < 0.01 && Math.abs(deltaPago) < 0.01 && !changedManualDisp) {
+  if (Math.abs(deltaCorte) < 0.01 && Math.abs(deltaPost) < 0.01 && Math.abs(deltaPago) < 0.01 && !changedDisp) {
     showToast('Tu tarjeta ya tiene esos montos', 'warn');
     return;
   }
@@ -2844,24 +2141,6 @@ window.applySimulationToRealAccount = function () {
   const fechaCorteISO = formatISO(m.ultimoCorte);
   const fechaHoyISO = formatISO(today);
   const liquidAcc = state.accounts.find(a => a.tipo !== 'credito' && (a.moneda || 'GTQ') === 'GTQ') || state.accounts.find(a => a.tipo !== 'credito');
-
-  if (changedManualDisp) {
-    cc.disponibleManualQ = (manualDispVal !== null && Number.isFinite(manualDispVal)) ? Math.max(0, manualDispVal) : null;
-    enqueueOperation(T_CUENTAS, 'upsert', {
-      id: cc.id,
-      nombre: cc.nombre,
-      tipo: cc.tipo,
-      moneda: cc.moneda || 'GTQ',
-      saldo_inicial: 0,
-      limite: cc.limite,
-      limite_usd: cc.limiteUSD || 0,
-      disponible_manual_q: cc.disponibleManualQ,
-      disponible_manual_usd: cc.disponibleManualUSD ?? null,
-      dia_corte: cc.diaCorte,
-      dia_pago: cc.diaPago,
-      limite_alerta: cc.limiteAlerta || 0
-    });
-  }
 
   if (Math.abs(deltaCorte) >= 0.01) {
     const txId = crypto.randomUUID();
@@ -2941,10 +2220,32 @@ window.applySimulationToRealAccount = function () {
     });
   }
 
+  // Anclar disponible real como base dinámica para que siga cambiando con compras/pagos futuros
+  if (changedDisp) {
+    const mAfter = getCardCycleMetrics(cc);
+    cc.disponibleManualQ = Math.max(0, manualDispVal);
+    cc.manualBaseDeudaQ = mAfter.deudaTotalLimite;
+
+    enqueueOperation(T_CUENTAS, 'upsert', {
+      id: cc.id,
+      nombre: cc.nombre,
+      tipo: cc.tipo,
+      moneda: cc.moneda || 'GTQ',
+      saldo_inicial: 0,
+      limite: cc.limite,
+      limite_usd: cc.limiteUSD || 0,
+      disponible_manual_q: cc.disponibleManualQ,
+      disponible_manual_usd: cc.disponibleManualUSD ?? null,
+      dia_corte: cc.diaCorte,
+      dia_pago: cc.diaPago,
+      limite_alerta: cc.limiteAlerta || 0
+    });
+  }
+
   saveCache();
   initSimulatorDefaults(cc.id);
   renderAll();
-  showToast(`Cuadre aplicado a ${cc.nombre}`);
+  showToast(`Cuadre aplicado dinámicamente a ${cc.nombre}`);
 };
 
 function renderSimulator() {
@@ -2968,9 +2269,9 @@ function renderSimulator() {
       <div class="sim-header">
         <div>
           <strong style="font-size:0.96rem;">Cuadre Real con Banca Virtual</strong>
-          <div class="due-date-meta">Ajusta corte, post-corte, dólares o disponible manual</div>
+          <div class="due-date-meta">Ajusta si olvidaste anotar algo; el saldo seguirá variando con tus movimientos</div>
         </div>
-        <span class="status-tag status-good">En Vivo</span>
+        <span class="status-tag status-good">Dinámico</span>
       </div>
 
       <div class="sim-grid-inputs">
@@ -2995,7 +2296,7 @@ function renderSimulator() {
           <input type="number" step="0.01" id="simDeudaUSD" value="${simState.deudaUSD}" oninput="recalcSimulator()">
         </div>
         <div class="sim-field">
-          <label>Disponible Manual Banco (Q)</label>
+          <label>Disponible Real en Banco (Q)</label>
           <input type="number" step="0.01" id="simDispManualQ" value="${simState.dispManualQ}" oninput="recalcSimulator()" placeholder="Automático">
         </div>
         <div class="sim-field">
@@ -3107,21 +2408,10 @@ window.quickPayCard = function (cardId) {
   const txTipo = document.getElementById('txTipo');
   if (txTipo) {
     txTipo.value = 'pago_tarjeta';
-    toggleTxFields();
   }
   const dest = document.getElementById('txTarjetaDestino');
   if (dest) dest.value = cardId;
-  const cc = state.accounts.find(a => a.id === cardId);
-  if (cc) {
-    const m = getCardCycleMetrics(cc);
-    const amountToFill = m.saldoAlCorte > 0 ? m.saldoAlCorte : m.paraDespues;
-    if (amountToFill > 0 && document.getElementById('txMonto')) {
-      document.getElementById('txMonto').value = amountToFill.toFixed(2);
-    }
-    if (document.getElementById('txNota')) {
-      document.getElementById('txNota').value = `Pago ${cc.nombre}`;
-    }
-  }
+  toggleTxFields(true);
 };
 
 window.loadCardIntoSimulator = function (cardId) {
@@ -3132,7 +2422,7 @@ window.loadCardIntoSimulator = function (cardId) {
 };
 
 // =========================================================
-// 11. CÁLCULO QUINCENAL ENFOCADO (SOLO CORTES O UNA TARJETA)
+// 11. CÁLCULO QUINCENAL ENFOCADO
 // =========================================================
 function getQuincenaMetrics() {
   const y = today.getFullYear();
@@ -3280,7 +2570,7 @@ function generateInsightsAndAlerts() {
     insights.unshift({
       level: 'warn',
       title: 'Liquidez en negativo (saldo base sin registrar)',
-      desc: `Tus cuentas de débito/efectivo suman ${formatMoney(totalLiquidez)} porque se registraron pagos o gastos sin saldo inicial. Edita el Saldo Base en Cuentas o registra un Ingreso.`
+      desc: `Tus cuentas de débito/efectivo suman ${formatMoney(totalLiquidez)} porque se registraron pagos o gastos sin saldo inicial. Edita el saldo en Cuentas o registra un Ingreso.`
     });
   }
 
@@ -3732,19 +3022,20 @@ function renderAccounts() {
   }
 
   container.innerHTML = state.accounts.map(acc => {
+    // Cuenta de débito o efectivo: mostrar únicamente lo que hay en la tarjeta de forma limpia
     if (acc.tipo !== 'credito') {
       const bal = getLiquidBalance(acc);
       const mon = acc.moneda || 'GTQ';
       const eqInfo = mon === 'USD'
-        ? `<div class="acc-metric-label">≈ <strong class="mono">${formatMoney(toGTQ(bal, 'USD'))}</strong></div>`
-        : `<div class="acc-metric-label">≈ <strong class="mono">${formatMoney(toUSD(bal), 'USD')}</strong></div>`;
+        ? `≈ ${formatMoney(toGTQ(bal, 'USD'))}`
+        : `≈ ${formatMoney(toUSD(bal), 'USD')}`;
 
       return `
         <div class="acc-card">
           <div class="acc-top">
             <div>
               <div class="acc-name">${acc.nombre}</div>
-              <div class="acc-metric-label">${acc.limiteAlerta > 0 ? 'Mínimo: ' + formatMoney(acc.limiteAlerta, mon) : acc.tipo.toUpperCase()}</div>
+              ${acc.limiteAlerta > 0 ? `<div class="acc-metric-label">Alerta bajo ${formatMoney(acc.limiteAlerta, mon)}</div>` : ''}
             </div>
             <div class="acc-top-right">
               <span class="acc-type-pill">${mon}</span>
@@ -3752,16 +3043,12 @@ function renderAccounts() {
               <button class="icon-btn del" onclick="deleteAccount('${acc.id}')" title="Eliminar">✕</button>
             </div>
           </div>
-          <div class="acc-amounts">
+          <div class="debit-clean-balance">
             <div>
-              <div class="acc-metric-label">Disponible (${mon})</div>
-              <div class="acc-metric-val mono ${bal < 0 ? 'text-red' : 'text-green'}">${formatMoney(bal, mon)}</div>
-              ${eqInfo}
+              <div class="acc-metric-label">Disponible en tarjeta</div>
+              <div class="acc-metric-val mono ${bal < 0 ? 'text-red' : 'text-green'}" style="font-size:1.25rem; margin-top:2px;">${formatMoney(bal, mon)}</div>
             </div>
-            <div>
-              <div class="acc-metric-label">Saldo Base</div>
-              <div class="acc-metric-val mono">${formatMoney(acc.saldoInicial, mon)}</div>
-            </div>
+            <div class="due-date-meta mono" style="text-align:right;">${eqInfo}</div>
           </div>
         </div>
       `;
@@ -3789,7 +3076,7 @@ function renderAccounts() {
           <div class="acc-metric-val mono text-blue" style="font-size:0.9rem;">${formatMoney(m.deudaTotalUSD, 'USD')}</div>
         </div>
         <div>
-          <div class="acc-metric-label">Disp. $ ${m.hasManualUSD ? '<span class="manual-badge">M</span>' : ''}</div>
+          <div class="acc-metric-label">Disp. $</div>
           <div class="acc-metric-val mono text-green" style="font-size:0.9rem;">${formatMoney(m.disponibleUSD, 'USD')}</div>
         </div>
         <div>
@@ -3814,7 +3101,7 @@ function renderAccounts() {
             <div class="acc-metric-label">Corte ${acc.diaCorte} · Pago ${acc.diaPago} · Límite <strong class="mono">${formatMoney(acc.limite)}</strong></div>
           </div>
           <div class="acc-top-right">
-            <button class="btn btn-ghost btn-sm" onclick="openAccountModal('${acc.id}')">Límite / Disp.</button>
+            <button class="btn btn-ghost btn-sm" onclick="openAccountModal('${acc.id}')">Ajustar</button>
             <button class="icon-btn" onclick="loadCardIntoSimulator('${acc.id}')" title="Cuadrar">⇄</button>
             <button class="icon-btn del" onclick="deleteAccount('${acc.id}')" title="Eliminar">✕</button>
           </div>
@@ -3843,7 +3130,7 @@ function renderAccounts() {
 
         <div style="margin-top:6px;">
           <div class="acc-footer" style="margin-bottom:4px;">
-            <span>Disponible: <strong class="mono text-green">${formatMoney(m.disponible)}</strong> <span class="due-date-meta mono">(≈ ${formatMoney(m.disponibleUSD, 'USD')})</span>${m.hasManualQ ? '<span class="manual-badge">Manual</span>' : ''}</span>
+            <span>Disponible: <strong class="mono text-green">${formatMoney(m.disponible)}</strong> <span class="due-date-meta mono">(≈ ${formatMoney(m.disponibleUSD, 'USD')})</span>${m.hasManualQ ? '<span class="manual-badge">Ajustado</span>' : ''}</span>
             <span class="mono">${m.utilizacion.toFixed(0)}% usado</span>
           </div>
           <div class="progress-track">
@@ -4185,6 +3472,9 @@ function populateSelects() {
   const txTipoEl = document.getElementById('txTipo');
   if (!txCuenta || !txTarjetaDestino || !txTipoEl) return;
 
+  const prevCuenta = txCuenta.value;
+  const prevDest = txTarjetaDestino.value;
+
   const tipo = txTipoEl.value;
   if (tipo === 'pago_tarjeta' || tipo === 'ingreso') {
     const liquidAccs = state.accounts.filter(a => a.tipo !== 'credito');
@@ -4195,14 +3485,76 @@ function populateSelects() {
   } else {
     txCuenta.innerHTML = state.accounts.map(a => `<option value="${a.id}">${a.nombre}</option>`).join('');
   }
+  if (prevCuenta && Array.from(txCuenta.options).some(o => o.value === prevCuenta)) {
+    txCuenta.value = prevCuenta;
+  }
 
   const creditAccs = state.accounts.filter(a => a.tipo === 'credito');
   txTarjetaDestino.innerHTML = creditAccs.map(a => `<option value="${a.id}">${a.nombre}</option>`).join('');
+  if (prevDest && Array.from(txTarjetaDestino.options).some(o => o.value === prevDest)) {
+    txTarjetaDestino.value = prevDest;
+  }
 }
 
 // =========================================================
 // 15. MODALES DE CREACIÓN Y EDICIÓN + CRUD
 // =========================================================
+function updateCardPaymentHelperBox(autoFillAmount = false) {
+  const txTipo = document.getElementById('txTipo');
+  const destEl = document.getElementById('txTarjetaDestino');
+  const editId = document.getElementById('txEditId')?.value;
+  if (!txTipo || !destEl) return;
+
+  let helperBox = document.getElementById('txCardPayHelperBox');
+  if (txTipo.value !== 'pago_tarjeta') {
+    if (helperBox) helperBox.remove();
+    return;
+  }
+
+  if (!helperBox) {
+    helperBox = document.createElement('div');
+    helperBox.id = 'txCardPayHelperBox';
+    helperBox.className = 'tx-pay-summary-box';
+    const destWrap = document.getElementById('fieldTarjetaDestino') || destEl.parentElement;
+    if (destWrap && destWrap.parentElement) {
+      destWrap.insertAdjacentElement('afterend', helperBox);
+    }
+  }
+
+  const cc = state.accounts.find(a => a.id === destEl.value);
+  if (!cc) {
+    helperBox.innerHTML = '';
+    return;
+  }
+
+  const m = getCardCycleMetrics(cc);
+  const amountToPayNow = m.saldoAlCorte > 0 ? m.saldoAlCorte : m.paraDespues;
+
+  if (autoFillAmount && !editId) {
+    const montoEl = document.getElementById('txMonto');
+    const notaEl = document.getElementById('txNota');
+    const monEl = document.getElementById('txMoneda');
+    if (monEl) monEl.value = 'GTQ';
+    if (montoEl && amountToPayNow > 0) {
+      montoEl.value = amountToPayNow.toFixed(2);
+    }
+    if (notaEl && (!notaEl.value.trim() || notaEl.value.startsWith('Pago '))) {
+      notaEl.value = `Pago ${cc.nombre}`;
+    }
+  }
+
+  helperBox.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+      <span style="color:#9ca3af;">A pagar este corte (${formatHumanDate(m.fechaPago)}):</span>
+      <strong class="mono text-amber">${formatMoney(m.saldoAlCorte)}</strong>
+    </div>
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <span style="color:#9ca3af;">Ya gastado para el siguiente corte:</span>
+      <strong class="mono text-blue">${formatMoney(m.paraDespues)}</strong>
+    </div>
+  `;
+}
+
 window.openTxModal = function (editId = null) {
   if (state.accounts.length === 0) {
     showToast('Primero crea una cuenta o tarjeta', 'warn');
@@ -4220,7 +3572,7 @@ window.openTxModal = function (editId = null) {
     const tx = state.transactions.find(t => t.id === editId);
     if (tx) {
       document.getElementById('txTipo').value = tx.tipo;
-      toggleTxFields();
+      toggleTxFields(false);
       document.getElementById('txMoneda').value = tx.moneda || 'GTQ';
       document.getElementById('txMonto').value = tx.monto;
       document.getElementById('txFecha').value = tx.fecha;
@@ -4228,12 +3580,13 @@ window.openTxModal = function (editId = null) {
       if (tx.tarjetaDestinoId) document.getElementById('txTarjetaDestino').value = tx.tarjetaDestinoId;
       document.getElementById('txCategoria').value = tx.categoria || 'Compras / Otros';
       document.getElementById('txNota').value = tx.nota;
+      updateCardPaymentHelperBox(false);
     }
   } else {
     document.getElementById('txTipo').value = 'gasto';
     document.getElementById('txMoneda').value = 'GTQ';
     document.getElementById('txFecha').value = formatISO(today);
-    toggleTxFields();
+    toggleTxFields(true);
   }
 
   document.getElementById('modalTx').showModal();
@@ -4257,12 +3610,17 @@ window.openAccountModal = function (editId = null) {
       document.getElementById('accSaldo').value = acc.saldoInicial || 0;
       document.getElementById('accLimite').value = acc.limite || 5000;
       if (document.getElementById('accLimiteUSD')) document.getElementById('accLimiteUSD').value = acc.limiteUSD || 0;
-      if (document.getElementById('accManualDispQ')) {
-        document.getElementById('accManualDispQ').value = (acc.disponibleManualQ !== null && acc.disponibleManualQ !== undefined) ? acc.disponibleManualQ : '';
+
+      if (acc.tipo === 'credito') {
+        const m = getCardCycleMetrics(acc);
+        if (document.getElementById('accManualDispQ')) {
+          document.getElementById('accManualDispQ').value = acc.hasManualQ ? m.disponible.toFixed(2) : '';
+        }
+        if (document.getElementById('accManualDispUSD')) {
+          document.getElementById('accManualDispUSD').value = acc.hasManualUSD ? m.disponibleUSD.toFixed(2) : '';
+        }
       }
-      if (document.getElementById('accManualDispUSD')) {
-        document.getElementById('accManualDispUSD').value = (acc.disponibleManualUSD !== null && acc.disponibleManualUSD !== undefined) ? acc.disponibleManualUSD : '';
-      }
+
       document.getElementById('accCorte').value = acc.diaCorte || 8;
       document.getElementById('accPago').value = acc.diaPago || 2;
       document.getElementById('accLimiteAlerta').value = acc.limiteAlerta || 0;
@@ -4412,7 +3770,7 @@ window.deleteFijo = function (id) {
   showToast('Gasto fijo eliminado');
 };
 
-function toggleTxFields() {
+function toggleTxFields(autoFillPayment = true) {
   const tipoEl = document.getElementById('txTipo');
   if (!tipoEl) return;
   const tipo = tipoEl.value;
@@ -4425,6 +3783,7 @@ function toggleTxFields() {
   if (cat) cat.classList.toggle('hidden', isPay || isIncome);
   setTextSafe('labelCuentaOrigen', isPay ? 'Pagar desde (Débito/Efectivo)' : (isIncome ? 'Depositar en (Débito/Efectivo)' : 'Cuenta / Tarjeta'));
   populateSelects();
+  updateCardPaymentHelperBox(autoFillPayment && isPay);
 }
 
 function toggleAccountFields() {
@@ -4470,7 +3829,8 @@ const bindEvent = (id, evt, fn) => {
 
 bindEvent('cuotaMontoTotal', 'input', recalcVisacuotaMonthly);
 bindEvent('cuotaTotales', 'input', recalcVisacuotaMonthly);
-bindEvent('txTipo', 'change', toggleTxFields);
+bindEvent('txTipo', 'change', () => toggleTxFields(true));
+bindEvent('txTarjetaDestino', 'change', () => updateCardPaymentHelperBox(true));
 bindEvent('accTipo', 'change', toggleAccountFields);
 bindEvent('cuotaTipoPlan', 'change', toggleCuotaFields);
 
@@ -4539,6 +3899,10 @@ bindEvent('formAccount', 'submit', e => {
     localAcc.diaCorte = parseInt(document.getElementById('accCorte').value, 10) || 8;
     localAcc.diaPago = parseInt(document.getElementById('accPago').value, 10) || 2;
 
+    const mTemp = getCardCycleMetrics(localAcc);
+    localAcc.manualBaseDeudaQ = localAcc.disponibleManualQ !== null ? mTemp.deudaTotalLimite : null;
+    localAcc.manualBaseDeudaUSD = localAcc.disponibleManualUSD !== null ? mTemp.deudaTotalUSD : null;
+
     dbPayload.limite = localAcc.limite;
     dbPayload.limite_usd = localAcc.limiteUSD;
     dbPayload.disponible_manual_q = localAcc.disponibleManualQ;
@@ -4551,6 +3915,8 @@ bindEvent('formAccount', 'submit', e => {
     localAcc.limiteUSD = 0;
     localAcc.disponibleManualQ = null;
     localAcc.disponibleManualUSD = null;
+    localAcc.manualBaseDeudaQ = null;
+    localAcc.manualBaseDeudaUSD = null;
 
     dbPayload.saldo_inicial = localAcc.saldoInicial;
     dbPayload.limite_usd = 0;
@@ -4725,7 +4091,7 @@ bindEvent('btnNewTxFromPagos', 'click', () => {
   const txTipo = document.getElementById('txTipo');
   if (txTipo) {
     txTipo.value = 'pago_tarjeta';
-    toggleTxFields();
+    toggleTxFields(true);
   }
 });
 bindEvent('btnNewAccount', 'click', () => openAccountModal());
