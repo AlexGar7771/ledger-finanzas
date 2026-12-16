@@ -3,6 +3,10 @@
 // =========================================================
 const SUPABASE_URL = "https://udwtfwicbwpdbxefnmth.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_S582CVeyAW6QzN_5RwTXRA_cFBxQloI";
+
+if (SUPABASE_URL) localStorage.setItem('SUPABASE_URL', SUPABASE_URL);
+if (SUPABASE_ANON_KEY) localStorage.setItem('SUPABASE_ANON_KEY', SUPABASE_ANON_KEY);
+
 const supabaseClient = (window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY)
   ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
   : null;
@@ -20,19 +24,19 @@ let purchaseAdvisorCurrency = 'GTQ';
 let purchaseAdvisorConcept = '';
 
 // =========================================================
-// 2. HELPERS DE UI, TOASTS, CONFIRMACIÓN Y BÚSQUEDA DOM
+// 2. HELPERS DE UI, TOASTS, CONFIRMACIÓN Y NAVEGACIÓN MÓVIL
 // =========================================================
 function showToast(message, type = 'good') {
   let container = document.getElementById('proToastContainer');
   if (!container) {
     container = document.createElement('div');
     container.id = 'proToastContainer';
-    container.style.cssText = 'position:fixed;top:16px;right:16px;z-index:9999;display:flex;flex-direction:column;gap:8px;max-width:90vw;';
+    container.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:9999;display:flex;flex-direction:column;gap:8px;width:92vw;max-width:420px;pointer-events:none;';
     document.body.appendChild(container);
   }
   const toast = document.createElement('div');
   const border = type === 'warn' ? '#f59e0b' : (type === 'danger' ? '#ef4444' : '#10b981');
-  toast.style.cssText = `background:#111520;color:#f3f4f6;border:1px solid #262c3d;border-left:4px solid ${border};padding:10px 14px;border-radius:10px;font-size:0.84rem;box-shadow:0 10px 25px rgba(0,0,0,0.45);transition:opacity 0.25s ease;`;
+  toast.style.cssText = `background:#111520;color:#f3f4f6;border:1px solid #262c3d;border-left:4px solid ${border};padding:10px 14px;border-radius:10px;font-size:0.84rem;box-shadow:0 10px 25px rgba(0,0,0,0.55);transition:opacity 0.25s ease;`;
   toast.textContent = message;
   container.appendChild(toast);
   setTimeout(() => {
@@ -81,14 +85,49 @@ function findCardBoxByHeadingText(text) {
   return match ? (match.closest('.panel, .card, section, div') || match.parentElement) : null;
 }
 
+function cleanHeaderElements() {
+  const header = document.querySelector('header, .topbar, .app-header, .top-bar');
+  if (!header) return;
+
+  header.querySelectorAll('div, span, button, a').forEach(el => {
+    if (el.id === 'btnNewTx' || el.id === 'syncStatusBtn' || el.id === 'proPrivacyBtn') return;
+    if (el.closest('#btnNewTx') || el.closest('#syncStatusBtn')) return;
+    const txt = (el.textContent || '').trim();
+    if (
+      (txt.includes('Sueldo') && txt.length < 45) ||
+      (/^Q\/\s*\d+/.test(txt) && txt.length < 45)
+    ) {
+      el.style.display = 'none';
+    }
+  });
+
+  const newTxBtn = document.getElementById('btnNewTx');
+  if (newTxBtn) {
+    newTxBtn.style.display = 'inline-flex';
+    newTxBtn.style.alignItems = 'center';
+    newTxBtn.style.justifyContent = 'center';
+    newTxBtn.style.whiteSpace = 'nowrap';
+    newTxBtn.style.padding = '7px 11px';
+    newTxBtn.style.fontSize = '0.8rem';
+    newTxBtn.style.flexShrink = '0';
+    if (window.innerWidth <= 520) {
+      newTxBtn.textContent = '+ Consumo';
+    }
+  }
+}
+
 function setupHeaderControls() {
-  const header = document.querySelector('header, .topbar, .app-header');
-  if (!header || document.getElementById('proPrivacyBtn')) return;
+  const header = document.querySelector('header, .topbar, .app-header, .top-bar');
+  if (!header) return;
+  cleanHeaderElements();
+
+  if (document.getElementById('proPrivacyBtn')) return;
   const targetGroup = header.querySelector('.header-actions, .topbar-actions') || header;
   const btn = document.createElement('button');
   btn.id = 'proPrivacyBtn';
   btn.type = 'button';
   btn.className = 'btn btn-ghost btn-sm';
+  btn.style.cssText = 'padding:6px 8px; flex-shrink:0;';
   btn.textContent = '👁';
   btn.title = 'Ocultar / mostrar montos';
   btn.onclick = () => {
@@ -99,39 +138,13 @@ function setupHeaderControls() {
   targetGroup.appendChild(btn);
 }
 
-function compactHomeKPIs() {
-  const kpiGrid = document.querySelector('.kpi-grid, .stats-grid');
-  if (kpiGrid) kpiGrid.style.gap = '10px';
-}
-
-function setupUnifiedRecurrentesView() {
-  const fijosId = findViewIdByKeyword(['fijo']);
-  const cuotasId = findViewIdByKeyword(['cuota']);
-  if (!fijosId || !cuotasId || fijosId === cuotasId) return;
-  const cuotasSec = document.getElementById(cuotasId);
-  const fijosSec = document.getElementById(fijosId);
-  if (cuotasSec && fijosSec && !document.getElementById('mergedFijosWrapper')) {
-    const wrap = document.createElement('div');
-    wrap.id = 'mergedFijosWrapper';
-    wrap.style.marginTop = '16px';
-    while (fijosSec.firstChild) wrap.appendChild(fijosSec.firstChild);
-    cuotasSec.appendChild(wrap);
-  }
-}
-
 function buildProMobileNavigation() {
+  const oldFab = document.getElementById('proFabAddTx');
+  if (oldFab) oldFab.remove();
+
   document.querySelectorAll('.mobile-nav, .bottom-nav, .mob-tabs').forEach(el => {
     if (el.id !== 'proMobileDock') el.remove();
   });
-
-  if (!document.getElementById('proFabAddTx')) {
-    const fab = document.createElement('button');
-    fab.id = 'proFabAddTx';
-    fab.type = 'button';
-    fab.innerHTML = '＋ Gasto / Pago';
-    fab.onclick = () => openTxModal();
-    document.body.appendChild(fab);
-  }
 
   if (document.getElementById('proMobileDock')) return;
 
@@ -143,7 +156,7 @@ function buildProMobileNavigation() {
 
   const tabs = [
     { view: homeId, icon: '🏠', label: 'Inicio' },
-    { view: cuentasId, icon: '💳', label: 'Tarjetas' },
+    { view: cuentasId, icon: '💳', label: 'Cuentas' },
     { view: pagosId, icon: '⚖️', label: 'Cuadre', badgeId: 'dockPagosBadge' },
     { view: cuotasId, icon: '🔄', label: 'Fijos' },
     { view: histId, icon: '📜', label: 'Historial' }
@@ -163,26 +176,6 @@ function buildProMobileNavigation() {
   });
 
   document.body.appendChild(dock);
-}
-
-function initSwipeNavigation() {
-  let startX = 0;
-  let startY = 0;
-  document.addEventListener('touchstart', e => {
-    startX = e.changedTouches[0].screenX;
-    startY = e.changedTouches[0].screenY;
-  }, { passive: true });
-
-  document.addEventListener('touchend', e => {
-    const dx = e.changedTouches[0].screenX - startX;
-    const dy = e.changedTouches[0].screenY - startY;
-    if (Math.abs(dx) < 75 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-    const dockBtns = Array.from(document.querySelectorAll('#proMobileDock .pro-dock-btn'));
-    const activeIdx = dockBtns.findIndex(b => b.classList.contains('active'));
-    if (activeIdx === -1) return;
-    if (dx < 0 && activeIdx < dockBtns.length - 1) switchView(dockBtns[activeIdx + 1].dataset.view);
-    if (dx > 0 && activeIdx > 0) switchView(dockBtns[activeIdx - 1].dataset.view);
-  }, { passive: true });
 }
 
 function injectQuickExpenseChips() {
@@ -227,18 +220,61 @@ function cleanRedundantDOMTexts() {
 }
 
 // =========================================================
-// 3. INYECCIÓN DE ESTILOS Y CONTENEDORES EXTRA
+// 3. ESTILOS RESPONSIVOS MÓVIL, DARK INPUTS Y CONTENEDORES
 // =========================================================
 function ensureExtraStylesAndContainers() {
   if (!document.getElementById('proLedgerExtraStyles')) {
     const style = document.createElement('style');
     style.id = 'proLedgerExtraStyles';
     style.textContent = `
+      *, *::before, *::after { box-sizing: border-box; }
+      html, body {
+        max-width: 100vw;
+        overflow-x: hidden;
+      }
+
+      /* Inputs y Selects integrados al tema oscuro */
+      input[type="text"],
+      input[type="number"],
+      input[type="date"],
+      input[type="search"],
+      select,
+      textarea {
+        background-color: #0b0e14 !important;
+        color: #f3f4f6 !important;
+        border: 1px solid #283044 !important;
+        border-radius: 10px !important;
+        padding: 10px 12px !important;
+        font-family: inherit;
+        outline: none;
+        min-width: 0;
+        max-width: 100%;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease;
+      }
+      input:focus, select:focus, textarea:focus {
+        border-color: #10b981 !important;
+        box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.16) !important;
+      }
+      select {
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      option {
+        background-color: #111520;
+        color: #f3f4f6;
+      }
+
+      .view-section, .panel, .card, main, .main-content, .app-container, .container {
+        min-width: 0 !important;
+        max-width: 100% !important;
+      }
+
       .debit-clean-balance {
         display: flex;
-        justify-content: space-between;
-        align-items: flex-end;
-        padding: 12px;
+        justify-content: flex-start;
+        align-items: center;
+        padding: 12px 14px;
         margin-top: 8px;
         border-radius: 10px;
         background: rgba(16, 185, 129, 0.06);
@@ -272,8 +308,12 @@ function ensureExtraStylesAndContainers() {
         background: #111520;
         border: 1px solid #232836;
         border-radius: 14px;
-        padding: 14px;
+        padding: 13px;
         margin-bottom: 14px;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        overflow: hidden;
       }
       .sim-header {
         display: flex;
@@ -289,11 +329,12 @@ function ensureExtraStylesAndContainers() {
         gap: 10px;
         margin-bottom: 12px;
       }
-      .sim-field { display: flex; flex-direction: column; gap: 4px; }
-      .sim-field label { font-size: 0.74rem; color: #9ca3af; }
+      .sim-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+      .sim-field label { font-size: 0.76rem; color: #9ca3af; }
+      .sim-field input, .sim-field select { width: 100%; min-width: 0; }
       .sim-results-grid {
         display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 10px;
         background: #0b0e14;
         border: 1px solid #1f2533;
@@ -323,6 +364,7 @@ function ensureExtraStylesAndContainers() {
         justify-content: space-between;
         align-items: flex-start;
         gap: 10px;
+        flex-wrap: wrap;
       }
       .home-urgent-footer {
         display: flex;
@@ -336,9 +378,10 @@ function ensureExtraStylesAndContainers() {
       }
       .advisor-inputs-row {
         display: grid;
-        grid-template-columns: 1fr 110px;
+        grid-template-columns: minmax(0, 1fr) 96px;
         gap: 8px;
         margin-bottom: 8px;
+        width: 100%;
       }
       .adv-card-row {
         background: #0b0e14;
@@ -365,9 +408,10 @@ function ensureExtraStylesAndContainers() {
         color: #93c5fd;
         border: 1px solid #334155;
         border-radius: 8px;
-        padding: 6px 10px;
+        padding: 8px 10px;
         font-size: 0.78rem;
         cursor: pointer;
+        width: 100%;
       }
       .card-auto-strip {
         display: flex;
@@ -440,29 +484,37 @@ function ensureExtraStylesAndContainers() {
       .buy-legend {
         display: flex;
         flex-wrap: wrap;
-        gap: 6px 12px;
-        font-size: 0.73rem;
+        gap: 6px 10px;
+        font-size: 0.72rem;
         color: #d1d5db;
         margin-bottom: 10px;
       }
       .buy-legend-item { display: inline-flex; align-items: center; gap: 5px; }
-      .buy-dot { width: 9px; height: 9px; border-radius: 3px; display: inline-block; flex-shrink: 0; }
-      .buy-chart-wrap { position: relative; height: 195px; width: 100%; }
+      .buy-dot { width: 8px; height: 8px; border-radius: 3px; display: inline-block; flex-shrink: 0; }
+      .buy-chart-wrap {
+        position: relative;
+        height: 170px;
+        width: 100%;
+        max-width: 100%;
+        overflow: hidden;
+      }
       .buy-strip {
         display: grid;
         grid-template-columns: repeat(7, minmax(0, 1fr));
-        gap: 5px;
+        gap: 3px;
         margin-top: 10px;
+        width: 100%;
       }
       .buy-day-pill {
         background: #0b0e14;
         border: 1px solid #232733;
         border-radius: 7px;
-        padding: 5px 2px;
+        padding: 5px 1px;
         text-align: center;
         font-family: 'JetBrains Mono', monospace;
-        font-size: 0.68rem;
+        font-size: 0.62rem;
         line-height: 1.25;
+        min-width: 0;
         overflow: hidden;
       }
       .buy-day-pill.optimal { border-color: rgba(16,185,129,0.55); background: rgba(16,185,129,0.10); color: #6ee7b7; }
@@ -471,39 +523,53 @@ function ensureExtraStylesAndContainers() {
       .buy-day-pill.avoid   { border-color: rgba(239,68,68,0.60);  background: rgba(239,68,68,0.12);  color: #fca5a5; }
       .buy-day-pill.is-today { box-shadow: 0 0 0 1.5px #f3f4f6; }
 
-      /* Botón flotante de Consumo (FAB) */
-      #proFabAddTx {
-        position: fixed;
-        right: 16px;
-        bottom: 76px;
-        z-index: 998;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        background: #10b981;
-        color: #051b11;
-        border: none;
-        border-radius: 999px;
-        padding: 11px 16px;
-        font-weight: 700;
-        font-size: 0.86rem;
-        box-shadow: 0 8px 24px rgba(16, 185, 129, 0.35);
-        cursor: pointer;
-        transition: transform 0.15s ease;
-      }
-      #proFabAddTx:active { transform: scale(0.95); }
-
       #proMobileDock { display: none; }
 
       @media (max-width: 820px) {
-        /* Ocultar el menú superior de pestañas en móvil para dejar solo el dock inferior */
         header nav,
+        nav:not(#proMobileDock),
         .nav-tabs,
+        .tabs,
         .header-nav,
         .topbar nav,
         .app-header nav,
         #mainNav {
           display: none !important;
+        }
+
+        header, .topbar, .app-header, .top-bar {
+          padding: 10px 10px !important;
+          display: flex !important;
+          align-items: center !important;
+          justify-content: space-between !important;
+          flex-wrap: nowrap !important;
+          gap: 6px !important;
+          width: 100% !important;
+        }
+
+        .status-tag {
+          white-space: nowrap !important;
+          line-height: 1.25 !important;
+          font-size: 0.72rem !important;
+        }
+
+        main, .main-content, .app-container, .container {
+          padding: 10px 10px 92px 10px !important;
+          width: 100% !important;
+          max-width: 100vw !important;
+        }
+
+        .panel, .card {
+          padding: 12px !important;
+          border-radius: 12px !important;
+          width: 100% !important;
+          max-width: 100% !important;
+          overflow: hidden !important;
+        }
+
+        .panel-header, .section-header {
+          flex-wrap: wrap !important;
+          gap: 8px !important;
         }
 
         #proMobileDock {
@@ -514,7 +580,7 @@ function ensureExtraStylesAndContainers() {
           z-index: 999;
           display: grid;
           grid-template-columns: repeat(5, 1fr);
-          background: rgba(13, 16, 23, 0.96);
+          background: rgba(13, 16, 23, 0.98);
           backdrop-filter: blur(12px);
           -webkit-backdrop-filter: blur(12px);
           border-top: 1px solid #232836;
@@ -529,32 +595,31 @@ function ensureExtraStylesAndContainers() {
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          gap: 3px;
-          padding: 4px 2px;
+          gap: 2px;
+          padding: 5px 2px;
           border-radius: 10px;
           cursor: pointer;
-          transition: color 0.15s ease, background 0.15s ease;
         }
         .pro-dock-btn.active {
           color: #10b981;
-          background: rgba(16, 185, 129, 0.10);
+          background: rgba(16, 185, 129, 0.12);
         }
         .dock-icon {
           position: relative;
           display: inline-flex;
           align-items: center;
           justify-content: center;
+          font-size: 1.05rem;
         }
         .dock-label {
           font-size: 0.66rem;
           font-weight: 600;
-          letter-spacing: -0.01em;
           white-space: nowrap;
         }
         .dock-badge {
           position: absolute;
           top: -4px;
-          right: -8px;
+          right: -9px;
           background: #3b82f6;
           color: #fff;
           font-size: 0.58rem;
@@ -565,28 +630,20 @@ function ensureExtraStylesAndContainers() {
         }
       }
 
-      @media (max-width: 480px) {
-        input, select, textarea { font-size: 16px !important; }
-
-        header, .topbar, .app-header, .top-bar {
-          padding: 10px 12px !important;
-        }
-
-        main, .main-content, .app-container, .container {
-          padding: 10px 10px 135px 10px !important;
-        }
+      @media (max-width: 520px) {
+        input, select, textarea { font-size: 15px !important; width: 100%; max-width: 100%; }
 
         .kpi-grid, .stats-grid {
           grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
           gap: 8px !important;
         }
         .kpi-card {
-          padding: 11px !important;
+          padding: 10px !important;
           min-width: 0 !important;
           border-radius: 12px !important;
         }
         .kpi-value, .acc-metric-val {
-          font-size: 1.02rem !important;
+          font-size: 0.96rem !important;
           word-break: break-word;
         }
 
@@ -595,9 +652,15 @@ function ensureExtraStylesAndContainers() {
           gap: 10px !important;
         }
         .acc-card { padding: 12px !important; border-radius: 12px !important; }
-        .acc-amounts-3, .usd-sub-box {
-          grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-          gap: 8px !important;
+        .acc-top { flex-wrap: wrap !important; gap: 8px !important; }
+        .acc-amounts-3 {
+          grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+          gap: 6px !important;
+        }
+        .usd-sub-box {
+          grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+          gap: 6px !important;
+          padding: 8px !important;
         }
         .acc-footer {
           flex-direction: column !important;
@@ -605,9 +668,10 @@ function ensureExtraStylesAndContainers() {
           gap: 6px !important;
         }
 
-        .buy-card-select { width: 100% !important; min-width: 0 !important; }
-        .buy-chart-wrap { height: 170px; }
-        .buy-strip { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+        .buy-card-select { width: 100% !important; max-width: 100% !important; min-width: 0 !important; }
+        .buy-chart-wrap { height: 155px; }
+        .buy-strip { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+        .buy-day-pill { font-size: 0.58rem; padding: 4px 0; }
 
         .sim-grid-inputs { grid-template-columns: 1fr !important; gap: 8px !important; }
         .sim-results-grid {
@@ -615,6 +679,7 @@ function ensureExtraStylesAndContainers() {
           gap: 8px !important;
           padding: 10px !important;
         }
+        .sim-actions .btn { flex: 1 1 45%; justify-content: center; }
 
         .due-right {
           width: 100%;
@@ -624,6 +689,15 @@ function ensureExtraStylesAndContainers() {
           border-top: 1px dashed #232733;
         }
         .due-amount-stack { align-items: flex-start; }
+
+        .filter-bar, .filters-row {
+          display: flex !important;
+          flex-direction: column !important;
+          gap: 8px !important;
+        }
+        .filter-bar select, .filter-bar input, .filters-row select, .filters-row input {
+          width: 100% !important;
+        }
 
         .table-wrapper, .tx-table-wrap {
           width: 100%;
@@ -648,10 +722,7 @@ function ensureExtraStylesAndContainers() {
   }
 
   setupHeaderControls();
-  compactHomeKPIs();
-  setupUnifiedRecurrentesView();
   buildProMobileNavigation();
-  initSwipeNavigation();
   injectQuickExpenseChips();
   enhanceHistoryFiltersAndCSV();
   cleanRedundantDOMTexts();
@@ -777,7 +848,6 @@ window.saveInlineSettings = function () {
   if (Number.isFinite(qVal) && qVal >= 0) settings.baseQuincena = qVal;
   if (Number.isFinite(tcVal) && tcVal > 0) settings.tipoCambio = tcVal;
   saveSettings();
-  simState.sueldoSim = settings.baseQuincena.toFixed(2);
   renderAll();
   showToast('Sueldo y tipo de cambio guardados');
 };
@@ -788,7 +858,7 @@ function setTextSafe(id, value) {
 }
 
 // =========================================================
-// 4. ESTADO LOCAL, MIGRACIÓN V1 & COLA OFFLINE
+// 4. ESTADO LOCAL, RECUPERACIÓN Y COLA OFFLINE
 // =========================================================
 const CACHE_KEY = 'ledger_v2_cache';
 const QUEUE_KEY = 'ledger_v2_queue';
@@ -803,10 +873,21 @@ let syncQueue = loadQueue();
 let isSyncing = false;
 
 function loadSettings() {
-  try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch (e) {}
+  const possibleKeys = [SETTINGS_KEY, 'ledger_clean_settings_v1', 'ledger_settings', 'finanzas_settings'];
+  for (const k of possibleKeys) {
+    try {
+      const raw = localStorage.getItem(k);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && (parsed.baseQuincena || parsed.tipoCambio)) {
+          return {
+            baseQuincena: Number(parsed.baseQuincena || 2029),
+            tipoCambio: Number(parsed.tipoCambio || 7.75)
+          };
+        }
+      }
+    } catch (e) {}
+  }
   return { baseQuincena: 2029, tipoCambio: 7.75 };
 }
 
@@ -820,58 +901,62 @@ function parseNullableNum(val) {
   return Number.isFinite(n) ? n : null;
 }
 
+function normalizeLoadedCache(parsed) {
+  return {
+    accounts: (parsed.accounts || []).map(a => ({
+      ...a,
+      moneda: a.moneda || 'GTQ',
+      limiteUSD: Number(a.limiteUSD || 0),
+      disponibleManualQ: parseNullableNum(a.disponibleManualQ),
+      disponibleManualUSD: parseNullableNum(a.disponibleManualUSD),
+      manualBaseDeudaQ: parseNullableNum(a.manualBaseDeudaQ),
+      manualBaseDeudaUSD: parseNullableNum(a.manualBaseDeudaUSD),
+      limiteAlerta: Number(a.limiteAlerta || 0)
+    })),
+    transactions: (parsed.transactions || []).map(t => ({
+      ...t,
+      moneda: t.moneda || 'GTQ',
+      tasaCambio: Number(t.tasaCambio || settings.tipoCambio || 7.75)
+    })),
+    cuotas: parsed.cuotas || [],
+    fijos: parsed.fijos || []
+  };
+}
+
 function loadCache() {
+  const knownKeys = [CACHE_KEY, 'ledger_clean_cache_v1', 'ledger_v1_cache', 'ledger_cache'];
+  for (const k of knownKeys) {
+    try {
+      const raw = localStorage.getItem(k);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      if ((parsed.accounts && parsed.accounts.length > 0) || (parsed.transactions && parsed.transactions.length > 0) || (parsed.cuotas && parsed.cuotas.length > 0) || (parsed.fijos && parsed.fijos.length > 0)) {
+        const normalized = normalizeLoadedCache(parsed);
+        if (k !== CACHE_KEY) {
+          localStorage.setItem(CACHE_KEY, JSON.stringify(normalized));
+          localStorage.setItem('ledger_needs_v1_upload', 'true');
+        }
+        return normalized;
+      }
+    } catch (e) {}
+  }
+
   try {
-    const rawV2 = localStorage.getItem(CACHE_KEY);
-    if (rawV2) {
-      const parsed = JSON.parse(rawV2);
-      if ((parsed.accounts && parsed.accounts.length > 0) || (parsed.transactions && parsed.transactions.length > 0)) {
-        return {
-          accounts: (parsed.accounts || []).map(a => ({
-            ...a,
-            moneda: a.moneda || 'GTQ',
-            limiteUSD: Number(a.limiteUSD || 0),
-            disponibleManualQ: parseNullableNum(a.disponibleManualQ),
-            disponibleManualUSD: parseNullableNum(a.disponibleManualUSD),
-            manualBaseDeudaQ: parseNullableNum(a.manualBaseDeudaQ),
-            manualBaseDeudaUSD: parseNullableNum(a.manualBaseDeudaUSD)
-          })),
-          transactions: parsed.transactions || [],
-          cuotas: parsed.cuotas || [],
-          fijos: parsed.fijos || []
-        };
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || key === QUEUE_KEY || key === SETTINGS_KEY) continue;
+      const raw = localStorage.getItem(key);
+      if (raw && raw.includes('"accounts"') && raw.includes('"transactions"')) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.accounts) && (parsed.accounts.length > 0 || (parsed.transactions && parsed.transactions.length > 0))) {
+          const normalized = normalizeLoadedCache(parsed);
+          localStorage.setItem(CACHE_KEY, JSON.stringify(normalized));
+          return normalized;
+        }
       }
     }
+  } catch (e) {}
 
-    const rawV1 = localStorage.getItem('ledger_clean_cache_v1');
-    if (rawV1) {
-      const oldData = JSON.parse(rawV1);
-      const migrated = {
-        accounts: (oldData.accounts || []).map(a => ({
-          ...a,
-          moneda: a.moneda || 'GTQ',
-          limiteUSD: 0,
-          disponibleManualQ: null,
-          disponibleManualUSD: null,
-          manualBaseDeudaQ: null,
-          manualBaseDeudaUSD: null,
-          limiteAlerta: a.limiteAlerta || 0
-        })),
-        transactions: (oldData.transactions || []).map(t => ({
-          ...t,
-          moneda: t.moneda || 'GTQ',
-          tasaCambio: t.tasaCambio || 7.75
-        })),
-        cuotas: [],
-        fijos: []
-      };
-      localStorage.setItem(CACHE_KEY, JSON.stringify(migrated));
-      localStorage.setItem('ledger_needs_v1_upload', 'true');
-      return migrated;
-    }
-  } catch (e) {
-    console.error('Error leyendo caché local:', e);
-  }
   return { accounts: [], transactions: [], cuotas: [], fijos: [] };
 }
 
@@ -899,14 +984,19 @@ function updateSyncIndicator(customState = null) {
 
   dot.className = 'sync-dot';
 
+  if (!supabaseClient) {
+    dot.classList.add('offline');
+    text.textContent = 'Sin URL';
+    return;
+  }
   if (customState === 'syncing') {
     dot.classList.add('pending');
-    text.textContent = `Subiendo (${syncQueue.length})...`;
+    text.textContent = `Subiendo (${syncQueue.length})`;
     return;
   }
   if (customState === 'error') {
     dot.classList.add('offline');
-    text.textContent = 'Revisar SQL';
+    text.textContent = 'Error SQL';
     return;
   }
   if (!navigator.onLine) {
@@ -924,7 +1014,7 @@ function updateSyncIndicator(customState = null) {
 }
 
 // =========================================================
-// 5. SINCRONIZACIÓN BIDIRECCIONAL OFFLINE-FIRST
+// 5. SINCRONIZACIÓN BIDIRECCIONAL CON SUPABASE
 // =========================================================
 function enqueueOperation(table, action, payload) {
   syncQueue.push({
@@ -936,6 +1026,44 @@ function enqueueOperation(table, action, payload) {
   });
   saveQueue();
   syncWithSupabase();
+}
+
+async function safeUpsertWithFallback(table, payload) {
+  let res = await supabaseClient.from(table).upsert(payload);
+  if (!res.error) return null;
+
+  if (table === T_CUENTAS) {
+    const baseCuenta = {
+      id: payload.id,
+      nombre: payload.nombre,
+      tipo: payload.tipo,
+      saldo_inicial: payload.saldo_inicial ?? 0,
+      limite: payload.limite ?? 0,
+      dia_corte: payload.dia_corte ?? 8,
+      dia_pago: payload.dia_pago ?? 2,
+      moneda: payload.moneda || 'GTQ',
+      limite_alerta: payload.limite_alerta ?? 0
+    };
+    const retry = await supabaseClient.from(table).upsert(baseCuenta);
+    return retry.error;
+  }
+
+  if (table === T_MOVS) {
+    const baseMov = {
+      id: payload.id,
+      tipo: payload.tipo,
+      monto: payload.monto,
+      cuenta_id: payload.cuenta_id,
+      tarjeta_destino_id: payload.tarjeta_destino_id ?? null,
+      categoria: payload.categoria ?? null,
+      fecha: payload.fecha,
+      nota: payload.nota
+    };
+    const retry = await supabaseClient.from(table).upsert(baseMov);
+    return retry.error;
+  }
+
+  return res.error;
 }
 
 async function syncWithSupabase() {
@@ -953,8 +1081,7 @@ async function syncWithSupabase() {
       let error = null;
 
       if (op.action === 'upsert') {
-        const res = await supabaseClient.from(op.table).upsert(op.payload);
-        error = res.error;
+        error = await safeUpsertWithFallback(op.table, op.payload);
       } else if (op.action === 'delete') {
         const res = await supabaseClient.from(op.table).delete().eq('id', op.payload.id);
         error = res.error;
@@ -979,7 +1106,8 @@ async function syncWithSupabase() {
         supabaseClient.from(T_FIJOS).select('*').order('dia_vencimiento', { ascending: true })
       ]);
 
-      if (accRes.error || txRes.error || cuotasRes.error || fijosRes.error) {
+      if (accRes.error && txRes.error) {
+        console.error('Error leyendo cuentas/movimientos:', accRes.error, txRes.error);
         updateSyncIndicator('error');
         isSyncing = false;
         return;
@@ -987,63 +1115,71 @@ async function syncWithSupabase() {
 
       const prevAccMap = Object.fromEntries(state.accounts.map(a => [a.id, a]));
 
-      state.accounts = accRes.data.map(a => {
-        const prev = prevAccMap[a.id];
-        const manQ = parseNullableNum(a.disponible_manual_q);
-        const manUSD = parseNullableNum(a.disponible_manual_usd);
-        return {
-          id: a.id,
-          nombre: a.nombre,
-          tipo: a.tipo,
-          moneda: a.moneda || 'GTQ',
-          saldoInicial: Number(a.saldo_inicial || 0),
-          limite: Number(a.limite || 0),
-          limiteUSD: Number(a.limite_usd || 0),
-          disponibleManualQ: manQ,
-          disponibleManualUSD: manUSD,
-          manualBaseDeudaQ: manQ !== null ? (prev?.manualBaseDeudaQ ?? null) : null,
-          manualBaseDeudaUSD: manUSD !== null ? (prev?.manualBaseDeudaUSD ?? null) : null,
-          diaCorte: Number(a.dia_corte || 8),
-          diaPago: Number(a.dia_pago || 2),
-          limiteAlerta: Number(a.limite_alerta || 0)
-        };
-      });
+      if (!accRes.error && Array.isArray(accRes.data)) {
+        state.accounts = accRes.data.map(a => {
+          const prev = prevAccMap[a.id];
+          const manQ = parseNullableNum(a.disponible_manual_q) ?? prev?.disponibleManualQ ?? null;
+          const manUSD = parseNullableNum(a.disponible_manual_usd) ?? prev?.disponibleManualUSD ?? null;
+          return {
+            id: a.id,
+            nombre: a.nombre,
+            tipo: a.tipo,
+            moneda: a.moneda || 'GTQ',
+            saldoInicial: Number(a.saldo_inicial || 0),
+            limite: Number(a.limite || 0),
+            limiteUSD: Number(a.limite_usd || prev?.limiteUSD || 0),
+            disponibleManualQ: manQ,
+            disponibleManualUSD: manUSD,
+            manualBaseDeudaQ: manQ !== null ? (prev?.manualBaseDeudaQ ?? null) : null,
+            manualBaseDeudaUSD: manUSD !== null ? (prev?.manualBaseDeudaUSD ?? null) : null,
+            diaCorte: Number(a.dia_corte || 8),
+            diaPago: Number(a.dia_pago || 2),
+            limiteAlerta: Number(a.limite_alerta || 0)
+          };
+        });
+      }
 
-      state.transactions = txRes.data.map(t => ({
-        id: t.id,
-        tipo: t.tipo,
-        monto: Number(t.monto),
-        moneda: t.moneda || 'GTQ',
-        tasaCambio: Number(t.tasa_cambio || settings.tipoCambio),
-        cuentaId: t.cuenta_id,
-        tarjetaDestinoId: t.tarjeta_destino_id,
-        categoria: t.categoria || 'Compras / Otros',
-        fecha: t.fecha,
-        nota: t.nota
-      }));
+      if (!txRes.error && Array.isArray(txRes.data)) {
+        state.transactions = txRes.data.map(t => ({
+          id: t.id,
+          tipo: t.tipo,
+          monto: Number(t.monto),
+          moneda: t.moneda || 'GTQ',
+          tasaCambio: Number(t.tasa_cambio || settings.tipoCambio),
+          cuentaId: t.cuenta_id,
+          tarjetaDestinoId: t.tarjeta_destino_id,
+          categoria: t.categoria || 'Compras / Otros',
+          fecha: t.fecha,
+          nota: t.nota
+        }));
+      }
 
-      state.cuotas = cuotasRes.data.map(c => ({
-        id: c.id,
-        tipoPlan: c.tipo_plan,
-        nombre: c.nombre,
-        cuentaId: c.cuenta_id,
-        moneda: c.moneda || 'GTQ',
-        montoTotal: Number(c.monto_total || 0),
-        montoCuota: Number(c.monto_cuota || 0),
-        cuotasTotales: Number(c.cuotas_totales || 1),
-        cuotasPagadas: Number(c.cuotas_pagadas || 0),
-        diaCobro: Number(c.dia_cobro || 15),
-        ultimoMesAplicado: c.ultimo_mes_aplicado || ''
-      }));
+      if (!cuotasRes.error && Array.isArray(cuotasRes.data)) {
+        state.cuotas = cuotasRes.data.map(c => ({
+          id: c.id,
+          tipoPlan: c.tipo_plan,
+          nombre: c.nombre,
+          cuentaId: c.cuenta_id,
+          moneda: c.moneda || 'GTQ',
+          montoTotal: Number(c.monto_total || 0),
+          montoCuota: Number(c.monto_cuota || 0),
+          cuotasTotales: Number(c.cuotas_totales || 1),
+          cuotasPagadas: Number(c.cuotas_pagadas || 0),
+          diaCobro: Number(c.dia_cobro || 15),
+          ultimoMesAplicado: c.ultimo_mes_aplicado || ''
+        }));
+      }
 
-      state.fijos = fijosRes.data.map(f => ({
-        id: f.id,
-        nombre: f.nombre,
-        moneda: f.moneda || 'GTQ',
-        montoObjetivo: Number(f.monto_objetivo || 0),
-        montoAbonado: Number(f.monto_abonado || 0),
-        diaVencimiento: Number(f.dia_vencimiento || 15)
-      }));
+      if (!fijosRes.error && Array.isArray(fijosRes.data)) {
+        state.fijos = fijosRes.data.map(f => ({
+          id: f.id,
+          nombre: f.nombre,
+          moneda: f.moneda || 'GTQ',
+          montoObjetivo: Number(f.monto_objetivo || 0),
+          montoAbonado: Number(f.monto_abonado || 0),
+          diaVencimiento: Number(f.dia_vencimiento || 15)
+        }));
+      }
 
       saveCache();
       processAutoCharges(false);
@@ -1124,7 +1260,7 @@ function getNextOccurrenceDate(dayOfMonth) {
 }
 
 // =========================================================
-// 7. MOTOR BANCARIO BIMONEDA DINÁMICO (Q <-> USD) + RECURRENTES
+// 7. MOTOR BANCARIO BIMONEDA DINÁMICO + DÉBITO SIN NEGATIVOS
 // =========================================================
 function getCardVisacuotasMetrics(cardId) {
   const plans = state.cuotas.filter(c => c.cuentaId === cardId && c.tipoPlan === 'visacuota');
@@ -1177,20 +1313,20 @@ function evaluatePurchaseDate(card, targetDate) {
   const diasAntesDelCorte = Math.ceil((corteQueAplica - dObj) / (1000 * 60 * 60 * 24));
 
   let zone = 'normal';
-  let statusText = 'Buen día (Plazo normal)';
+  let statusText = 'Plazo normal';
   let colorHex = '#3b82f6';
 
   if (diasPlazo >= 45) {
     zone = 'optimal';
-    statusText = 'ÓPTIMO · Máximo plazo sin intereses';
+    statusText = 'Óptimo (45-55d plazo)';
     colorHex = '#10b981';
   } else if (diasAntesDelCorte <= 3) {
     zone = 'avoid';
-    statusText = `EVITAR · Cierra en ${diasAntesDelCorte}d (espera al día ${card.diaCorte})`;
+    statusText = `Evitar · Corta en ${diasAntesDelCorte}d`;
     colorHex = '#ef4444';
   } else if (diasAntesDelCorte <= 7) {
     zone = 'warn';
-    statusText = `PRECAUCIÓN · Corta en ${diasAntesDelCorte}d`;
+    statusText = `Corta en ${diasAntesDelCorte}d`;
     colorHex = '#f59e0b';
   }
 
@@ -1291,7 +1427,6 @@ function getCardCycleMetrics(card) {
   const paraDespuesUSD = Math.max(0, consumosPostCorteUSD);
   const deudaTotalUSD = saldoAlCorteUSD + paraDespuesUSD;
 
-  // Disponible dinámico: si se ingresó disponible real en banco, se ancla como base y sigue variando con cada compra/pago posterior
   const disponibleCalcQ = Math.max(0, card.limite - deudaTotalLimite);
   const hasManualQ = card.disponibleManualQ !== null && card.disponibleManualQ !== undefined;
   let disponible = disponibleCalcQ;
@@ -1390,11 +1525,11 @@ function getLiquidBalance(account) {
       if (tx.tipo === 'gasto' || tx.tipo === 'pago_tarjeta') balance -= montoEnMonedaCuenta;
     }
   });
-  return balance;
+  return Math.max(0, balance);
 }
 
 // =========================================================
-// 8. GRÁFICO VISUAL DE DÍAS ADECUADOS PARA COMPRAR (SEMÁFORO 30 DÍAS)
+// 8. GRÁFICO VISUAL DE DÍAS ADECUADOS PARA COMPRAR
 // =========================================================
 let selectedBuyWindowCardId = '';
 let buyWindowChartInstance = null;
@@ -1447,7 +1582,7 @@ function renderBuyWindowChartSection() {
     return `
       <div class="buy-day-pill ${item.zone} ${idx === 0 ? 'is-today' : ''}" title="${formatHumanDate(item.dateObj)}: ${item.statusText} (${item.diasPlazo} días plazo)">
         <div style="font-weight:700;">${dayNum} ${monthShort}</div>
-        <div style="font-size:0.65rem;opacity:0.9;">${tag}</div>
+        <div style="opacity:0.9;">${tag}</div>
       </div>
     `;
   }).join('');
@@ -1456,11 +1591,13 @@ function renderBuyWindowChartSection() {
     <div class="buy-window-card">
       <div class="sim-header">
         <div>
-          <strong style="font-size:0.96rem;">Mejores Días para Comprar (30 días)</strong>
+          <strong style="font-size:0.95rem;">Mejores Días para Comprar (30 días)</strong>
           <div class="due-date-meta">Hoy: <strong>${todayEval.diasPlazo}d sin intereses</strong> · Pagas ${formatHumanDate(todayEval.pagoQueAplica)}</div>
         </div>
-        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; width:100%;">
-          <span class="status-tag ${statusPillClass}">${todayEval.statusText}</span>
+        <div style="display:flex; flex-direction:column; gap:8px; width:100%;">
+          <div style="display:flex; justify-content:flex-start;">
+            <span class="status-tag ${statusPillClass}">${todayEval.statusText}</span>
+          </div>
           ${selectorHTML}
         </div>
       </div>
@@ -1468,8 +1605,8 @@ function renderBuyWindowChartSection() {
       <div class="buy-legend">
         <span class="buy-legend-item"><span class="buy-dot" style="background:#10b981;"></span>Óptimo (45-55d)</span>
         <span class="buy-legend-item"><span class="buy-dot" style="background:#3b82f6;"></span>Normal (34-44d)</span>
-        <span class="buy-legend-item"><span class="buy-dot" style="background:#f59e0b;"></span>Cerca corte (29-33d)</span>
-        <span class="buy-legend-item"><span class="buy-dot" style="background:#ef4444;"></span>Evitar (espera día ${card.diaCorte})</span>
+        <span class="buy-legend-item"><span class="buy-dot" style="background:#f59e0b;"></span>Cerca corte</span>
+        <span class="buy-legend-item"><span class="buy-dot" style="background:#ef4444;"></span>Evitar</span>
       </div>
 
       <div class="buy-chart-wrap">
@@ -1527,7 +1664,7 @@ function renderBuyWindowChartSection() {
         x: {
           grid: { display: false },
           border: { display: false },
-          ticks: { maxRotation: 45, minRotation: 0, autoSkip: true, maxTicksLimit: 9 }
+          ticks: { maxRotation: 45, minRotation: 0, autoSkip: true, maxTicksLimit: 7 }
         },
         y: {
           min: 20,
@@ -1587,7 +1724,7 @@ window.useRecommendedCardForPurchase = function (cardId, amount, currency, conce
   const txTipo = document.getElementById('txTipo');
   if (txTipo) {
     txTipo.value = 'gasto';
-    toggleTxFields();
+    toggleTxFields(false);
   }
   const txCuenta = document.getElementById('txCuenta');
   if (txCuenta) txCuenta.value = cardId;
@@ -1612,7 +1749,7 @@ function renderPurchaseAdvisorCard() {
     <div class="buy-window-card">
       <div class="sim-header" style="margin-bottom:8px;">
         <div>
-          <strong style="font-size:0.96rem;">💳 ¿En qué tarjeta me conviene comprar?</strong>
+          <strong style="font-size:0.95rem;">💳 ¿En qué tarjeta me conviene comprar?</strong>
           <div class="due-date-meta">Control de límites, días sin intereses y filtro anti-impulsos</div>
         </div>
         <span class="acc-type-pill">ASESOR</span>
@@ -1624,13 +1761,11 @@ function renderPurchaseAdvisorCard() {
           step="0.01"
           min="0"
           id="advPurchaseAmount"
-          class="hist-search-input"
-          style="width:100%;"
-          placeholder="Monto de la compra (ej. 350)"
+          placeholder="Monto (ej. 350)"
           autocomplete="off"
           value="${purchaseAdvisorAmount}"
         >
-        <select id="advPurchaseCurrency" class="q-focus-select" style="height:100%;">
+        <select id="advPurchaseCurrency">
           <option value="GTQ" ${purchaseAdvisorCurrency === 'GTQ' ? 'selected' : ''}>GTQ (Q)</option>
           <option value="USD" ${purchaseAdvisorCurrency === 'USD' ? 'selected' : ''}>USD ($)</option>
         </select>
@@ -1638,9 +1773,8 @@ function renderPurchaseAdvisorCard() {
       <input
         type="text"
         id="advPurchaseConcept"
-        class="hist-search-input"
         style="width:100%; margin-bottom:8px;"
-        placeholder="¿Qué vas a comprar? (opcional, ej. audífonos, comida...)"
+        placeholder="¿Qué vas a comprar? (opcional)"
         value="${purchaseAdvisorConcept}"
       >
       <div id="purchaseAdvisorResult"></div>
@@ -1718,7 +1852,7 @@ function updatePurchaseAdvisorResults() {
 
   if (validAmt <= 0) {
     resultBox.innerHTML = `
-      <div class="due-date-meta">Escribe el monto de tu compra arriba para ver cuánto llevas gastado en cada tarjeta, si te pasarías de algún límite y cuántas horas de trabajo te cuesta.</div>
+      <div class="due-date-meta">Escribe el monto arriba para ver cuánto llevas gastado en cada tarjeta y cuántas horas de trabajo te cuesta.</div>
       ${renderFrozenListHTML(frozenList, totalSavedImpulse)}
     `;
     return;
@@ -1787,7 +1921,7 @@ function updatePurchaseAdvisorResults() {
     } else if (item.excesoAlerta > 0) {
       badgeHTML = `<span style="color:#fcd34d; font-weight:700; font-size:0.78rem;">⚠️ SUPERA TOPE PERSONAL</span>`;
     } else if (isBest) {
-      badgeHTML = `<span style="color:#6ee7b7; font-weight:700; font-size:0.78rem;">✅ MEJOR OPCIÓN (${item.evalToday.diasPlazo}d plazo)</span>`;
+      badgeHTML = `<span style="color:#6ee7b7; font-weight:700; font-size:0.78rem;">✅ MEJOR OPCIÓN (${item.evalToday.diasPlazo}d)</span>`;
     } else {
       badgeHTML = `<span style="color:#9ca3af; font-size:0.78rem;">${item.evalToday.diasPlazo}d sin intereses</span>`;
     }
@@ -1796,36 +1930,34 @@ function updatePurchaseAdvisorResults() {
     if (item.excesoLimite > 0) {
       detailHTML = `
         <div style="margin-top:6px; padding:7px 9px; border-radius:8px; background:rgba(239,68,68,0.16); color:#fecaca; font-size:0.8rem; line-height:1.4;">
-          Llevas gastado <strong class="mono">${formatMoney(item.usadoActual)}</strong> de tu límite de <strong class="mono">${formatMoney(item.limiteTotal)}</strong>.
-          Con esta compra quedarías en <strong class="mono">${formatMoney(item.nuevoSaldo)}</strong>: <strong>te pasarías por <span class="mono">${formatMoney(item.excesoLimite)}</span></strong>.
+          Llevas gastado <strong class="mono">${formatMoney(item.usadoActual)}</strong> de <strong class="mono">${formatMoney(item.limiteTotal)}</strong>.
+          Te pasarías por <strong class="mono">${formatMoney(item.excesoLimite)}</strong>.
         </div>
       `;
     } else if (item.excesoAlerta > 0) {
       detailHTML = `
         <div style="margin-top:6px; padding:7px 9px; border-radius:8px; background:rgba(245,158,11,0.16); color:#fde68a; font-size:0.8rem; line-height:1.4;">
-          Llevas <strong class="mono">${formatMoney(item.gastoCicloActual)}</strong> en el ciclo. Aunque cabe en el banco (<span class="mono">${formatMoney(item.limiteTotal)}</span>),
-          supera tu tope personal de <strong class="mono">${formatMoney(item.topeAlerta)}</strong> por <strong class="mono">${formatMoney(item.excesoAlerta)}</strong>.
+          Llevas <strong class="mono">${formatMoney(item.gastoCicloActual)}</strong> en el ciclo. Supera tu tope personal de <strong class="mono">${formatMoney(item.topeAlerta)}</strong>.
         </div>
       `;
     } else {
       const dispDespues = Math.max(0, item.limiteTotal - item.nuevoSaldo);
       detailHTML = `
         <div class="due-date-meta" style="margin-top:5px;">
-          Gastado: <strong class="mono">${formatMoney(item.usadoActual)}</strong> / <span class="mono">${formatMoney(item.limiteTotal)}</span>
-          → Quedarías en <strong class="mono">${formatMoney(item.nuevoSaldo)}</strong> (Disp: <strong class="mono text-green">${formatMoney(dispDespues)}</strong> · ${item.pctUsoNuevo.toFixed(0)}% uso).
+          Gastado: <strong class="mono">${formatMoney(item.usadoActual)}</strong> → Quedarías en <strong class="mono">${formatMoney(item.nuevoSaldo)}</strong> (Disp: <strong class="mono text-green">${formatMoney(dispDespues)}</strong>).
           Pagas hasta <strong>${formatHumanDate(item.evalToday.pagoQueAplica)}</strong>.
         </div>
       `;
     }
 
     const actionBtn = item.viable
-      ? `<button type="button" class="btn btn-primary btn-sm" style="margin-top:7px;" onclick="useRecommendedCardForPurchase('${item.cc.id}', ${validAmt}, '${purchaseAdvisorCurrency}', '${safeConceptEscaped}')">Usar ${item.cc.nombre} →</button>`
+      ? `<button type="button" class="btn btn-primary btn-sm" style="margin-top:7px; width:100%;" onclick="useRecommendedCardForPurchase('${item.cc.id}', ${validAmt}, '${purchaseAdvisorCurrency}', '${safeConceptEscaped}')">Usar ${item.cc.nombre} →</button>`
       : '';
 
     return `
       <div class="${rowClass}">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-          <strong style="color:#f9fafb; font-size:0.92rem;">${item.cc.nombre}</strong>
+          <strong style="color:#f9fafb; font-size:0.9rem;">${item.cc.nombre}</strong>
           ${badgeHTML}
         </div>
         ${detailHTML}
@@ -1837,36 +1969,23 @@ function updatePurchaseAdvisorResults() {
   const sueldoQuincenal = Number(settings.baseQuincena || 2029);
   const pagoPorHora = sueldoQuincenal > 0 ? sueldoQuincenal / 104 : 19.5;
   const horasTrabajo = amountGTQ / pagoPorHora;
-  const diasTrabajo = horasTrabajo / 8;
   const pctQuincena = sueldoQuincenal > 0 ? (amountGTQ / sueldoQuincenal) * 100 : 0;
-  const ahorroAnual = amountGTQ * 12;
-
-  const esGastoFuerte = pctQuincena >= 15 || horasTrabajo >= 8;
-  const mensajeConciencia = esGastoFuerte
-    ? `Este gasto equivale a <strong>${horasTrabajo.toFixed(1)} horas (${diasTrabajo.toFixed(1)} días)</strong> de tu trabajo y consume el <strong>${pctQuincena.toFixed(0)}%</strong> de tu quincena. Si no es una necesidad urgente, congélalo 48h.`
-    : `Equivale a <strong>${horasTrabajo.toFixed(1)} horas</strong> de trabajo (${pctQuincena.toFixed(1)}% de tu quincena). Si evitaras un gasto así una vez al mes, ahorrarías <strong class="mono text-green">${formatMoney(ahorroAnual)}</strong> al año.`;
 
   resultBox.innerHTML = `
     <div style="margin-top:6px;">${cardsHTML}</div>
-
     <div class="adv-reality-check">
-      <div style="font-weight:700; color:#fbbf24; margin-bottom:4px;">🧠 Filtro Anti-Impulso: ¿Vale la pena gastarlo?</div>
-      <div style="color:#e5e7eb;">${mensajeConciencia}</div>
-      <button
-        type="button"
-        class="adv-btn-freeze"
-        onclick="freezeImpulsePurchase(${amountGTQ.toFixed(2)}, '${safeConceptEscaped}')"
-      >
-        ❄️ Congelar compra 48h (Pensarlo antes de gastar)
+      <div style="font-weight:700; color:#fbbf24; margin-bottom:4px;">🧠 Filtro Anti-Impulso</div>
+      <div style="color:#e5e7eb;">Equivale a <strong>${horasTrabajo.toFixed(1)} horas</strong> de trabajo (${pctQuincena.toFixed(0)}% de tu quincena).</div>
+      <button type="button" class="adv-btn-freeze" onclick="freezeImpulsePurchase(${amountGTQ.toFixed(2)}, '${safeConceptEscaped}')">
+        ❄️ Congelar compra 48h (Pensarlo antes)
       </button>
     </div>
-
     ${renderFrozenListHTML(frozenList, totalSavedImpulse)}
   `;
 }
 
 // =========================================================
-// 8C. ASESOR AL INGRESAR DINERO ("¿QUÉ PAGO CON ESTE INGRESO?")
+// 8C. ASESOR AL INGRESAR DINERO
 // =========================================================
 window.openIncomeAdvisorModal = function (incomeAmountGTQ = null, accountName = '') {
   let dlg = document.getElementById('proIncomeAdvisorDialog');
@@ -1913,17 +2032,17 @@ window.openIncomeAdvisorModal = function (incomeAmountGTQ = null, accountName = 
 
   dlg.innerHTML = `
     <div style="display:flex; flex-direction:column; gap:12px; color:#f3f4f6;">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-        <strong style="font-size:1.02rem; color:#f9fafb;">💡 Consejo de Pago y Plan de Ahorro</strong>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <strong style="font-size:1rem; color:#f9fafb;">💡 Consejo de Pago y Ahorro</strong>
         <span class="status-tag status-good mono">${formatMoney(baseMoney)}</span>
       </div>
       <div class="due-date-meta" style="margin:0; color:#9ca3af;">
-        ${accountName ? `Ingresado en <strong style="color:#e5e7eb;">${accountName}</strong>. ` : ''}Ordenado por vencimiento para evitar intereses moratorios:
+        ${accountName ? `Ingresado en <strong style="color:#e5e7eb;">${accountName}</strong>. ` : ''}Prioridad por vencimiento:
       </div>
 
-      <div style="display:flex; flex-direction:column; gap:8px; max-height:42vh; overflow-y:auto;">
+      <div style="display:flex; flex-direction:column; gap:8px; max-height:40vh; overflow-y:auto;">
         ${planRows.length === 0
-          ? `<div style="background:#0f131c; border:1px solid #10b981; border-radius:10px; padding:11px;"><strong class="text-green">¡Todo al día!</strong><div class="due-date-meta">No tienes cortes pendientes. Los ${formatMoney(baseMoney)} están libres para ahorro y gastos básicos.</div></div>`
+          ? `<div style="background:#0f131c; border:1px solid #10b981; border-radius:10px; padding:11px;"><strong class="text-green">¡Todo al día!</strong><div class="due-date-meta">No tienes cortes pendientes.</div></div>`
           : planRows.map(r => `
             <div class="due-row ${r.suggested > 0 ? 'soon' : 'normal'}" style="padding:10px; background:#0f131c; border:1px solid #252c3f;">
               <div class="due-left">
@@ -1940,22 +2059,17 @@ window.openIncomeAdvisorModal = function (incomeAmountGTQ = null, accountName = 
 
       <div style="background:rgba(16,185,129,0.09); border:1px solid #059669; border-radius:11px; padding:11px 12px; font-size:0.84rem; line-height:1.45;">
         <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
-          <span style="color:#d1d5db;">Sobrante tras cubrir pagos:</span>
+          <span style="color:#d1d5db;">Sobrante tras pagos:</span>
           <strong class="mono text-green">${formatMoney(remaining)}</strong>
         </div>
         <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
-          <span style="color:#6ee7b7;">🎯 Ahorro recomendado (meta 20%):</span>
+          <span style="color:#6ee7b7;">🎯 Ahorro recomendado (20%):</span>
           <strong class="mono" style="color:#6ee7b7;">${formatMoney(ahorroSugerido)}</strong>
         </div>
         <div style="display:flex; justify-content:space-between; padding-top:5px; border-top:1px dashed rgba(16,185,129,0.35);">
-          <span style="color:#e5e7eb;">Presupuesto seguro para gasolina/comida/salidas:</span>
+          <span style="color:#e5e7eb;">Libre para gastos:</span>
           <strong class="mono" style="color:#fbbf24;">${formatMoney(gastoSeguroLibre)}</strong>
         </div>
-      </div>
-
-      <div style="font-size:0.78rem; color:#9ca3af; line-height:1.4;">
-        • Aparta tu ahorro el mismo día que cae el sueldo.<br>
-        • Mantén el uso de cada tarjeta debajo del <strong>30%</strong> y congela 48h cualquier compra no esencial.
       </div>
 
       <div class="modal-actions" style="display:flex; justify-content:flex-end;">
@@ -1968,16 +2082,14 @@ window.openIncomeAdvisorModal = function (incomeAmountGTQ = null, accountName = 
 };
 
 // =========================================================
-// 9. SIMULADOR Y CUADRE REAL CON BANCA VIRTUAL (DINÁMICO)
+// 9. SIMULADOR Y CUADRE REAL CON BANCA VIRTUAL (LIMPIO)
 // =========================================================
 let simState = {
   cardId: '',
   cortePasado: '0.00',
   postCorte: '0.00',
   pagado: '0.00',
-  deudaUSD: '0.00',
-  dispManualQ: '',
-  sueldoSim: Number(settings.baseQuincena || 2029).toFixed(2)
+  dispManualQ: ''
 };
 
 function initSimulatorDefaults(forceCardId = null) {
@@ -1988,9 +2100,7 @@ function initSimulatorDefaults(forceCardId = null) {
       cortePasado: '0.00',
       postCorte: '0.00',
       pagado: '0.00',
-      deudaUSD: '0.00',
-      dispManualQ: '',
-      sueldoSim: Number(settings.baseQuincena || 2029).toFixed(2)
+      dispManualQ: ''
     };
     return;
   }
@@ -2004,9 +2114,7 @@ function initSimulatorDefaults(forceCardId = null) {
     cortePasado: m.saldoBrutoCorte.toFixed(2),
     postCorte: m.paraDespues.toFixed(2),
     pagado: m.pagosPostCorte.toFixed(2),
-    deudaUSD: m.deudaTotalUSD.toFixed(2),
-    dispManualQ: m.disponible.toFixed(2),
-    sueldoSim: Number(settings.baseQuincena || 2029).toFixed(2)
+    dispManualQ: m.disponible.toFixed(2)
   };
 }
 
@@ -2023,9 +2131,7 @@ window.recalcSimulator = function () {
   simState.cortePasado = document.getElementById('simCortePasado').value;
   simState.postCorte = document.getElementById('simPostCorte').value;
   simState.pagado = document.getElementById('simPagado').value;
-  simState.deudaUSD = document.getElementById('simDeudaUSD').value;
   simState.dispManualQ = document.getElementById('simDispManualQ').value;
-  simState.sueldoSim = document.getElementById('simSueldo').value;
 
   updateSimulatorOutput();
 };
@@ -2048,21 +2154,12 @@ function updateSimulatorOutput() {
   const realCortePasado = Math.max(0, parseFloat(simState.cortePasado) || 0);
   const realPostCorte = Math.max(0, parseFloat(simState.postCorte) || 0);
   const realPagado = Math.max(0, parseFloat(simState.pagado) || 0);
-  const realDeudaUSD = Math.max(0, parseFloat(simState.deudaUSD) || 0);
   const manualDispInput = simState.dispManualQ !== '' ? parseFloat(simState.dispManualQ) : null;
-  const sueldoEvaluado = Math.max(0, parseFloat(simState.sueldoSim) || 0);
 
   const netoAPagarAhora = Math.max(0, realCortePasado - realPagado);
   const deudaTotalSimulada = netoAPagarAhora + realPostCorte;
   const disponibleCalculado = Math.max(0, cc.limite - deudaTotalSimulada - Math.max(0, m.vc.saldoPendienteTotalQ - m.vc.cuotaMensualQ));
   const disponibleSimulado = (manualDispInput !== null && Number.isFinite(manualDispInput)) ? Math.max(0, manualDispInput) : disponibleCalculado;
-
-  const dispUSDSimulado = m.limiteUSD > 0
-    ? Math.max(0, m.limiteUSD - realDeudaUSD)
-    : toUSD(disponibleSimulado);
-
-  const diffSueldo = sueldoEvaluado - netoAPagarAhora;
-  const pctSueldoCubre = netoAPagarAhora > 0 ? Math.min(100, (sueldoEvaluado / netoAPagarAhora) * 100) : 100;
 
   const deltaCorte = Number((realCortePasado - m.saldoBrutoCorte).toFixed(2));
   const deltaPost = Number((realPostCorte - m.paraDespues).toFixed(2));
@@ -2075,24 +2172,17 @@ function updateSimulatorOutput() {
       <div>
         <div class="acc-metric-label">Pagar Ahorita (${formatHumanDate(m.fechaPago)})</div>
         <div class="acc-metric-val mono text-amber">${formatMoney(netoAPagarAhora)}</div>
-        <div class="due-date-meta">≈ ${formatMoney(toUSD(netoAPagarAhora), 'USD')} · Faltan <strong>${m.diasParaPago}d</strong></div>
+        <div class="due-date-meta">En <strong>${m.diasParaPago}d</strong></div>
       </div>
       <div>
-        <div class="acc-metric-label">Deuda Dólares ($)</div>
-        <div class="acc-metric-val mono text-blue">${formatMoney(realDeudaUSD, 'USD')}</div>
-        <div class="due-date-meta">Disp: <strong>${formatMoney(dispUSDSimulado, 'USD')}</strong></div>
-      </div>
-      <div>
-        <div class="acc-metric-label">Con Sueldo (${formatMoney(sueldoEvaluado)})</div>
-        <div class="acc-metric-val mono ${diffSueldo >= 0 ? 'text-green' : 'text-red'}">
-          ${diffSueldo >= 0 ? 'Sobra ' + formatMoney(diffSueldo) : 'Falta ' + formatMoney(Math.abs(diffSueldo))}
-        </div>
-        <div class="due-date-meta">Cubre <strong>${pctSueldoCubre.toFixed(0)}%</strong></div>
+        <div class="acc-metric-label">Siguiente Ciclo</div>
+        <div class="acc-metric-val mono text-blue">${formatMoney(realPostCorte)}</div>
+        <div class="due-date-meta">Corta ${formatHumanDate(m.proximoCorte)}</div>
       </div>
       <div>
         <div class="acc-metric-label">Disponible Real</div>
         <div class="acc-metric-val mono text-green">${formatMoney(disponibleSimulado)}</div>
-        <div class="due-date-meta">≈ ${formatMoney(dispUSDSimulado, 'USD')}</div>
+        <div class="due-date-meta">Límite ${formatMoney(cc.limite)}</div>
       </div>
     </div>
 
@@ -2100,7 +2190,7 @@ function updateSimulatorOutput() {
       <div class="due-date-meta">
         ${creditCards.length === 0
           ? 'Crea tu tarjeta en Cuentas para guardar el cuadre.'
-          : (hayDiferencia ? 'Hay ajustes listos para aplicar dinámicamente a tu tarjeta.' : '✓ Sincronizado y variando dinámicamente con tus gastos.')}
+          : (hayDiferencia ? 'Hay ajustes listos para aplicar a tu tarjeta.' : '✓ Sincronizado y variando con tus gastos.')}
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; width:100%;">
         <button type="button" class="btn btn-ghost btn-sm" onclick="resetSimulatorToReal()">Restaurar</button>
@@ -2141,6 +2231,7 @@ window.applySimulationToRealAccount = function () {
   const fechaCorteISO = formatISO(m.ultimoCorte);
   const fechaHoyISO = formatISO(today);
   const liquidAcc = state.accounts.find(a => a.tipo !== 'credito' && (a.moneda || 'GTQ') === 'GTQ') || state.accounts.find(a => a.tipo !== 'credito');
+  const origenId = liquidAcc ? liquidAcc.id : null;
 
   if (Math.abs(deltaCorte) >= 0.01) {
     const txId = crypto.randomUUID();
@@ -2158,7 +2249,6 @@ window.applySimulationToRealAccount = function () {
       });
     } else {
       const abonoMonto = Math.abs(deltaCorte);
-      const origenId = liquidAcc ? liquidAcc.id : cc.id;
       const tx = {
         id: txId, tipo: 'pago_tarjeta', monto: abonoMonto, moneda: 'GTQ', tasaCambio: settings.tipoCambio,
         cuentaId: origenId, tarjetaDestinoId: cc.id, categoria: null,
@@ -2189,7 +2279,6 @@ window.applySimulationToRealAccount = function () {
       });
     } else {
       const abonoMonto = Math.abs(deltaPost);
-      const origenId = liquidAcc ? liquidAcc.id : cc.id;
       const tx = {
         id: txId, tipo: 'pago_tarjeta', monto: abonoMonto, moneda: 'GTQ', tasaCambio: settings.tipoCambio,
         cuentaId: origenId, tarjetaDestinoId: cc.id, categoria: null,
@@ -2206,7 +2295,6 @@ window.applySimulationToRealAccount = function () {
 
   if (Math.abs(deltaPago) >= 0.01 && deltaPago > 0) {
     const txId = crypto.randomUUID();
-    const origenId = liquidAcc ? liquidAcc.id : cc.id;
     const tx = {
       id: txId, tipo: 'pago_tarjeta', monto: deltaPago, moneda: 'GTQ', tasaCambio: settings.tipoCambio,
       cuentaId: origenId, tarjetaDestinoId: cc.id, categoria: null,
@@ -2220,7 +2308,6 @@ window.applySimulationToRealAccount = function () {
     });
   }
 
-  // Anclar disponible real como base dinámica para que siga cambiando con compras/pagos futuros
   if (changedDisp) {
     const mAfter = getCardCycleMetrics(cc);
     cc.disponibleManualQ = Math.max(0, manualDispVal);
@@ -2245,7 +2332,7 @@ window.applySimulationToRealAccount = function () {
   saveCache();
   initSimulatorDefaults(cc.id);
   renderAll();
-  showToast(`Cuadre aplicado dinámicamente a ${cc.nombre}`);
+  showToast(`Cuadre aplicado a ${cc.nombre}`);
 };
 
 function renderSimulator() {
@@ -2256,9 +2343,6 @@ function renderSimulator() {
   if (!simState.cardId || (creditCards.length > 0 && !creditCards.some(c => c.id === simState.cardId))) {
     initSimulatorDefaults(creditCards[0]?.id || null);
   }
-  if (!simState.sueldoSim) {
-    simState.sueldoSim = Number(settings.baseQuincena || 2029).toFixed(2);
-  }
 
   const optionsHTML = creditCards.length > 0
     ? creditCards.map(c => `<option value="${c.id}" ${c.id === simState.cardId ? 'selected' : ''}>${c.nombre}</option>`).join('')
@@ -2268,8 +2352,8 @@ function renderSimulator() {
     <div class="sim-card">
       <div class="sim-header">
         <div>
-          <strong style="font-size:0.96rem;">Cuadre Real con Banca Virtual</strong>
-          <div class="due-date-meta">Ajusta si olvidaste anotar algo; el saldo seguirá variando con tus movimientos</div>
+          <strong style="font-size:0.95rem;">Cuadre Real con Banca Virtual</strong>
+          <div class="due-date-meta">Ajusta si olvidaste anotar algo; el saldo seguirá variando con tus gastos</div>
         </div>
         <span class="status-tag status-good">Dinámico</span>
       </div>
@@ -2292,16 +2376,8 @@ function renderSimulator() {
           <input type="number" step="0.01" id="simPagado" value="${simState.pagado}" oninput="recalcSimulator()">
         </div>
         <div class="sim-field">
-          <label>Deuda en Dólares ($)</label>
-          <input type="number" step="0.01" id="simDeudaUSD" value="${simState.deudaUSD}" oninput="recalcSimulator()">
-        </div>
-        <div class="sim-field">
           <label>Disponible Real en Banco (Q)</label>
           <input type="number" step="0.01" id="simDispManualQ" value="${simState.dispManualQ}" oninput="recalcSimulator()" placeholder="Automático">
-        </div>
-        <div class="sim-field">
-          <label>Sueldo Disponible (Q)</label>
-          <input type="number" step="0.01" id="simSueldo" value="${simState.sueldoSim}" oninput="recalcSimulator()">
         </div>
       </div>
 
@@ -2406,9 +2482,7 @@ function buildDueSchedule() {
 window.quickPayCard = function (cardId) {
   openTxModal();
   const txTipo = document.getElementById('txTipo');
-  if (txTipo) {
-    txTipo.value = 'pago_tarjeta';
-  }
+  if (txTipo) txTipo.value = 'pago_tarjeta';
   const dest = document.getElementById('txTarjetaDestino');
   if (dest) dest.value = cardId;
   toggleTxFields(true);
@@ -2479,7 +2553,7 @@ function getQuincenaMetrics() {
 }
 
 // =========================================================
-// 12. MOTOR DE CONSEJOS Y ALERTAS DE TOPE
+// 12. MOTOR DE CONSEJOS Y ALERTAS
 // =========================================================
 function generateInsightsAndAlerts() {
   const insights = [];
@@ -2566,19 +2640,11 @@ function generateInsightsAndAlerts() {
     }
   });
 
-  if (totalLiquidez < 0) {
-    insights.unshift({
-      level: 'warn',
-      title: 'Liquidez en negativo (saldo base sin registrar)',
-      desc: `Tus cuentas de débito/efectivo suman ${formatMoney(totalLiquidez)} porque se registraron pagos o gastos sin saldo inicial. Edita el saldo en Cuentas o registra un Ingreso.`
-    });
-  }
-
   return { insights, notifications, totalLiquidez, totalLiquidezUSD, totalPorPagar, totalParaDespues };
 }
 
 // =========================================================
-// 13. PAGOS AUTOMÁTICOS Y AVANCE MASIVO DE VISACUOTAS
+// 13. PAGOS AUTOMÁTICOS Y AVANCE DE VISACUOTAS
 // =========================================================
 function processAutoCharges(manualTrigger = false) {
   const currentMonthKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
@@ -2624,7 +2690,7 @@ function processAutoCharges(manualTrigger = false) {
   if (appliedCount > 0) {
     saveCache();
     renderAll();
-    showToast(`${appliedCount} cobro(s) automático(s) aplicado(s) a tus tarjetas`);
+    showToast(`${appliedCount} cobro(s) automático(s) aplicado(s)`);
   } else if (manualTrigger) {
     showToast('Cobros automáticos al día', 'warn');
   }
@@ -2661,7 +2727,7 @@ window.advanceAllActiveVisacuotas = function () {
 };
 
 // =========================================================
-// 14. RENDERIZADO DE VISTAS, TARJETA COMPACTA INICIO Y GRÁFICAS
+// 14. RENDERIZADO DE VISTAS Y GRÁFICAS
 // =========================================================
 let categoryChartInstance = null;
 let dailyChartInstance = null;
@@ -2690,9 +2756,9 @@ function renderPreventiveAlertBanner() {
   mount.innerHTML = `
     <div class="pro-alert-banner ${isUrgent ? 'urgent' : ''}">
       <div>
-        <strong class="${isUrgent ? 'text-red' : 'text-amber'}">⏰ Recordatorio de Pago: ${top.cc.nombre}</strong>
+        <strong class="${isUrgent ? 'text-red' : 'text-amber'}">⏰ Recordatorio: ${top.cc.nombre}</strong>
         <div class="due-date-meta" style="margin-top:2px;">
-          Corte de <strong class="mono">${formatMoney(top.m.saldoAlCorte)}</strong> (${formatMoney(toUSD(top.m.saldoAlCorte), 'USD')}) ${daysStr}.
+          Corte de <strong class="mono">${formatMoney(top.m.saldoAlCorte)}</strong> ${daysStr}.
         </div>
       </div>
       <button type="button" class="btn btn-primary btn-sm" onclick="quickPayCard('${top.cc.id}')">Pagar ahora</button>
@@ -2742,7 +2808,7 @@ function renderSalaryCoverageHTML(totalCardsDueQ) {
           <div class="due-date-meta">≈ ${formatMoney(toUSD(Math.abs(diff)), 'USD')}</div>
         </div>
         <div style="display:flex; align-items:center; justify-content:flex-end;">
-          <button type="button" class="btn btn-secondary btn-sm" onclick="openIncomeAdvisorModal()">Consejo de Pago</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="openIncomeAdvisorModal()">Consejo</button>
         </div>
       </div>
       <div class="progress-track" style="height:6px; margin-top:10px;">
@@ -2797,17 +2863,17 @@ function renderHomeCompactUrgentCard(activeItems, futureItems, totalCardsDueQ) {
           </div>
           <div class="due-date-meta">${nextItem.subtitle}</div>
         </div>
-        <div style="text-align:right;">
+        <div>
           <div class="mono ${isUrgent ? 'text-red' : 'text-amber'}" style="font-size:1.05rem; font-weight:700;">${nextItem.displayAmount}</div>
           <div class="due-date-meta mono">≈ ${formatMoney(toUSD(nextItem.amountQ), 'USD')}</div>
         </div>
       </div>
       <div class="home-urgent-footer">
         <span class="due-date-meta" style="margin:0;">
-          ${extraCount > 0 ? `+${extraCount} tarjeta(s) más · Total cortes: <strong>${formatMoney(totalCardsDueQ)}</strong>` : `Total cortes: <strong>${formatMoney(totalCardsDueQ)}</strong>`}
+          ${extraCount > 0 ? `+${extraCount} tarjeta(s) más · Total: <strong>${formatMoney(totalCardsDueQ)}</strong>` : `Total cortes: <strong>${formatMoney(totalCardsDueQ)}</strong>`}
         </span>
         <div style="display:flex; gap:6px;">
-          <button type="button" class="btn btn-ghost btn-sm" onclick="switchView('${pagosId}')">Ver desglose →</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="switchView('${pagosId}')">Desglose →</button>
           ${payBtn}
         </div>
       </div>
@@ -2960,16 +3026,14 @@ function renderAll() {
   setTextSafe('kpiLiquidez', formatMoney(analysis.totalLiquidez));
   const kpiLiqEl = document.getElementById('kpiLiquidez');
   if (kpiLiqEl && kpiLiqEl.parentElement) {
-    kpiLiqEl.classList.toggle('text-red', analysis.totalLiquidez < 0);
+    kpiLiqEl.classList.remove('text-red');
     let subLiq = kpiLiqEl.parentElement.querySelector('.kpi-usd-sub');
     if (!subLiq) {
       subLiq = document.createElement('div');
       subLiq.className = 'kpi-sub mono kpi-usd-sub';
       kpiLiqEl.parentElement.appendChild(subLiq);
     }
-    subLiq.textContent = analysis.totalLiquidez < 0
-      ? 'Falta Saldo Base en Cuentas'
-      : `≈ ${formatMoney(toUSD(analysis.totalLiquidez), 'USD')}`;
+    subLiq.textContent = `≈ ${formatMoney(toUSD(analysis.totalLiquidez), 'USD')}`;
   }
 
   setTextSafe('kpiPorPagar', formatMoney(analysis.totalPorPagar));
@@ -3010,6 +3074,7 @@ function renderAll() {
   renderInsights(analysis.insights);
   renderCharts();
   cleanRedundantDOMTexts();
+  cleanHeaderElements();
 }
 
 function renderAccounts() {
@@ -3022,33 +3087,21 @@ function renderAccounts() {
   }
 
   container.innerHTML = state.accounts.map(acc => {
-    // Cuenta de débito o efectivo: mostrar únicamente lo que hay en la tarjeta de forma limpia
     if (acc.tipo !== 'credito') {
       const bal = getLiquidBalance(acc);
       const mon = acc.moneda || 'GTQ';
-      const eqInfo = mon === 'USD'
-        ? `≈ ${formatMoney(toGTQ(bal, 'USD'))}`
-        : `≈ ${formatMoney(toUSD(bal), 'USD')}`;
 
       return `
         <div class="acc-card">
           <div class="acc-top">
-            <div>
-              <div class="acc-name">${acc.nombre}</div>
-              ${acc.limiteAlerta > 0 ? `<div class="acc-metric-label">Alerta bajo ${formatMoney(acc.limiteAlerta, mon)}</div>` : ''}
-            </div>
+            <div class="acc-name">${acc.nombre}</div>
             <div class="acc-top-right">
-              <span class="acc-type-pill">${mon}</span>
               <button class="icon-btn" onclick="openAccountModal('${acc.id}')" title="Editar">✎</button>
               <button class="icon-btn del" onclick="deleteAccount('${acc.id}')" title="Eliminar">✕</button>
             </div>
           </div>
           <div class="debit-clean-balance">
-            <div>
-              <div class="acc-metric-label">Disponible en tarjeta</div>
-              <div class="acc-metric-val mono ${bal < 0 ? 'text-red' : 'text-green'}" style="font-size:1.25rem; margin-top:2px;">${formatMoney(bal, mon)}</div>
-            </div>
-            <div class="due-date-meta mono" style="text-align:right;">${eqInfo}</div>
+            <div class="acc-metric-val mono text-green" style="font-size:1.3rem;">${formatMoney(bal, mon)}</div>
           </div>
         </div>
       `;
@@ -3073,15 +3126,15 @@ function renderAccounts() {
       <div class="usd-sub-box">
         <div>
           <div class="acc-metric-label">Deuda $</div>
-          <div class="acc-metric-val mono text-blue" style="font-size:0.9rem;">${formatMoney(m.deudaTotalUSD, 'USD')}</div>
+          <div class="acc-metric-val mono text-blue" style="font-size:0.88rem;">${formatMoney(m.deudaTotalUSD, 'USD')}</div>
         </div>
         <div>
           <div class="acc-metric-label">Disp. $</div>
-          <div class="acc-metric-val mono text-green" style="font-size:0.9rem;">${formatMoney(m.disponibleUSD, 'USD')}</div>
+          <div class="acc-metric-val mono text-green" style="font-size:0.88rem;">${formatMoney(m.disponibleUSD, 'USD')}</div>
         </div>
         <div>
           <div class="acc-metric-label">Límite $</div>
-          <div class="acc-metric-val mono" style="font-size:0.9rem;">${formatMoney(m.limiteVinculadoUSD, 'USD')}</div>
+          <div class="acc-metric-val mono" style="font-size:0.88rem;">${formatMoney(m.limiteVinculadoUSD, 'USD')}</div>
         </div>
       </div>
     `;
@@ -3089,9 +3142,13 @@ function renderAccounts() {
     const autoStripHTML = m.autoInfo.autos.length > 0 ? `
       <div class="card-auto-strip">
         <span>🔄 Auto: <strong>${m.autoInfo.autos.map(a => a.nombre).join(', ')}</strong></span>
-        <span class="mono">${formatMoney(m.autoInfo.totalMensualQ)}/mes (${m.autoInfo.appliedThisMonth.length}/${m.autoInfo.autos.length} aplicado)</span>
+        <span class="mono">${formatMoney(m.autoInfo.totalMensualQ)}/mes</span>
       </div>
     ` : '';
+
+    const topeLineHTML = acc.limiteAlerta > 0
+      ? `<div class="due-date-meta" style="margin-top:4px;">Gasto ciclo vs. tope: <strong class="mono">${formatMoney(m.saldoAlCorte + m.paraDespues)}</strong> / <span class="mono">${formatMoney(acc.limiteAlerta)}</span></div>`
+      : '';
 
     return `
       <div class="acc-card ${cardStateClass}">
@@ -3130,12 +3187,13 @@ function renderAccounts() {
 
         <div style="margin-top:6px;">
           <div class="acc-footer" style="margin-bottom:4px;">
-            <span>Disponible: <strong class="mono text-green">${formatMoney(m.disponible)}</strong> <span class="due-date-meta mono">(≈ ${formatMoney(m.disponibleUSD, 'USD')})</span>${m.hasManualQ ? '<span class="manual-badge">Ajustado</span>' : ''}</span>
-            <span class="mono">${m.utilizacion.toFixed(0)}% usado</span>
+            <span>Gastado: <strong class="mono text-amber">${formatMoney(m.usadoSobreLimiteQ)}</strong> <span class="due-date-meta mono">(${m.utilizacion.toFixed(0)}%)</span></span>
+            <span>Disponible: <strong class="mono text-green">${formatMoney(m.disponible)}</strong>${m.hasManualQ ? '<span class="manual-badge">Ajustado</span>' : ''}</span>
           </div>
           <div class="progress-track">
             <div class="progress-fill ${barClass}" style="width:${Math.min(100, m.utilizacion)}%"></div>
           </div>
+          ${topeLineHTML}
         </div>
 
         <div class="acc-footer">
@@ -3336,7 +3394,8 @@ function renderTransactionsTable() {
   tbody.innerHTML = filtered.map(tx => {
     let sign = '-';
     let amountClass = '';
-    let accLabel = accMap[tx.cuentaId] || 'Cuenta';
+    const origenNombre = tx.cuentaId ? (accMap[tx.cuentaId] || 'Cuenta eliminada') : 'Pago directo';
+    let accLabel = origenNombre;
 
     if (tx.tipo === 'ingreso') {
       sign = '+';
@@ -3344,7 +3403,7 @@ function renderTransactionsTable() {
     } else if (tx.tipo === 'pago_tarjeta') {
       sign = '⇄ ';
       amountClass = 'text-amber';
-      accLabel = `${accMap[tx.cuentaId] || '?'} → ${accMap[tx.tarjetaDestinoId] || '?'}`;
+      accLabel = `${origenNombre} → ${accMap[tx.tarjetaDestinoId] || 'Tarjeta'}`;
     }
 
     const eqAlt = tx.moneda === 'USD'
@@ -3478,10 +3537,16 @@ function populateSelects() {
   const tipo = txTipoEl.value;
   if (tipo === 'pago_tarjeta' || tipo === 'ingreso') {
     const liquidAccs = state.accounts.filter(a => a.tipo !== 'credito');
-    txCuenta.innerHTML = liquidAccs.map(a => {
-      const mon = a.moneda || 'GTQ';
-      return `<option value="${a.id}">${a.nombre} (${formatMoney(getLiquidBalance(a), mon)})</option>`;
-    }).join('');
+    if (liquidAccs.length > 0) {
+      txCuenta.innerHTML = liquidAccs.map(a => {
+        const mon = a.moneda || 'GTQ';
+        return `<option value="${a.id}">${a.nombre} (${formatMoney(getLiquidBalance(a), mon)})</option>`;
+      }).join('');
+    } else if (tipo === 'pago_tarjeta') {
+      txCuenta.innerHTML = `<option value="">Pago directo / Efectivo (sin cuenta débito)</option>`;
+    } else {
+      txCuenta.innerHTML = state.accounts.map(a => `<option value="${a.id}">${a.nombre}</option>`).join('');
+    }
   } else {
     txCuenta.innerHTML = state.accounts.map(a => `<option value="${a.id}">${a.nombre}</option>`).join('');
   }
@@ -3497,7 +3562,7 @@ function populateSelects() {
 }
 
 // =========================================================
-// 15. MODALES DE CREACIÓN Y EDICIÓN + CRUD
+// 15. MODALES DE CREACIÓN Y EDICIÓN + CRUD SEGURO
 // =========================================================
 function updateCardPaymentHelperBox(autoFillAmount = false) {
   const txTipo = document.getElementById('txTipo');
@@ -3576,7 +3641,7 @@ window.openTxModal = function (editId = null) {
       document.getElementById('txMoneda').value = tx.moneda || 'GTQ';
       document.getElementById('txMonto').value = tx.monto;
       document.getElementById('txFecha').value = tx.fecha;
-      document.getElementById('txCuenta').value = tx.cuentaId;
+      if (tx.cuentaId) document.getElementById('txCuenta').value = tx.cuentaId;
       if (tx.tarjetaDestinoId) document.getElementById('txTarjetaDestino').value = tx.tarjetaDestinoId;
       document.getElementById('txCategoria').value = tx.categoria || 'Compras / Otros';
       document.getElementById('txNota').value = tx.nota;
@@ -3721,14 +3786,38 @@ window.deleteTransaction = function (id) {
 };
 
 window.deleteAccount = function (id) {
-  showDarkConfirm('¿Eliminar esta cuenta y todos sus movimientos y cuotas asociados?', () => {
+  const acc = state.accounts.find(a => a.id === id);
+  if (!acc) return;
+
+  const isCredit = acc.tipo === 'credito';
+  const msg = isCredit
+    ? `¿Eliminar la tarjeta "${acc.nombre}" y sus cuotas asociadas?`
+    : `¿Eliminar la cuenta "${acc.nombre}"? Tus pagos hechos a tarjetas de crédito se conservarán intactos.`;
+
+  showDarkConfirm(msg, () => {
     state.accounts = state.accounts.filter(a => a.id !== id);
-    state.transactions = state.transactions.filter(t => t.cuentaId !== id && t.tarjetaDestinoId !== id);
-    state.cuotas = state.cuotas.filter(c => c.cuentaId !== id);
+
+    if (isCredit) {
+      state.transactions = state.transactions.filter(t => t.cuentaId !== id && t.tarjetaDestinoId !== id);
+      state.cuotas = state.cuotas.filter(c => c.cuentaId !== id);
+    } else {
+      state.transactions.forEach(t => {
+        if (t.cuentaId === id) {
+          t.cuentaId = null;
+          enqueueOperation(T_MOVS, 'upsert', {
+            id: t.id, tipo: t.tipo, monto: t.monto, moneda: t.moneda || 'GTQ',
+            tasa_cambio: t.tasaCambio || settings.tipoCambio, cuenta_id: null,
+            tarjeta_destino_id: t.tarjetaDestinoId || null,
+            categoria: t.categoria || null, fecha: t.fecha, nota: t.nota
+          });
+        }
+      });
+    }
+
     saveCache();
     renderAll();
     enqueueOperation(T_CUENTAS, 'delete', { id });
-    showToast('Cuenta eliminada');
+    showToast('Cuenta eliminada sin afectar tus tarjetas');
   });
 };
 
@@ -3781,7 +3870,7 @@ function toggleTxFields(autoFillPayment = true) {
   const cat = document.getElementById('fieldCategoria');
   if (dest) dest.classList.toggle('hidden', !isPay);
   if (cat) cat.classList.toggle('hidden', isPay || isIncome);
-  setTextSafe('labelCuentaOrigen', isPay ? 'Pagar desde (Débito/Efectivo)' : (isIncome ? 'Depositar en (Débito/Efectivo)' : 'Cuenta / Tarjeta'));
+  setTextSafe('labelCuentaOrigen', isPay ? 'Pagar desde (Débito/Efectivo)' : (isIncome ? 'Depositar en' : 'Cuenta / Tarjeta'));
   populateSelects();
   updateCardPaymentHelperBox(autoFillPayment && isPay);
 }
@@ -3842,7 +3931,8 @@ bindEvent('formTx', 'submit', e => {
   const moneda = document.getElementById('txMoneda').value;
   const monto = parseFloat(document.getElementById('txMonto').value);
   const fecha = document.getElementById('txFecha').value;
-  const cuentaId = document.getElementById('txCuenta').value;
+  const rawCuentaId = document.getElementById('txCuenta').value;
+  const cuentaId = rawCuentaId || null;
   const tarjetaDestinoId = tipo === 'pago_tarjeta' ? document.getElementById('txTarjetaDestino').value : null;
   const categoria = (tipo === 'pago_tarjeta' || tipo === 'ingreso') ? null : document.getElementById('txCategoria').value;
   const nota = document.getElementById('txNota').value.trim();
@@ -3911,7 +4001,7 @@ bindEvent('formAccount', 'submit', e => {
     dbPayload.dia_pago = localAcc.diaPago;
     dbPayload.saldo_inicial = 0;
   } else {
-    localAcc.saldoInicial = parseFloat(document.getElementById('accSaldo').value) || 0;
+    localAcc.saldoInicial = Math.max(0, parseFloat(document.getElementById('accSaldo').value) || 0);
     localAcc.limiteUSD = 0;
     localAcc.disponibleManualQ = null;
     localAcc.disponibleManualUSD = null;
@@ -4051,32 +4141,22 @@ bindEvent('formSettings', 'submit', e => {
   settings.baseQuincena = parseFloat(document.getElementById('cfgQuincena').value) || 2029;
   settings.tipoCambio = parseFloat(document.getElementById('cfgTipoCambio').value) || 7.75;
   saveSettings();
-  simState.sueldoSim = settings.baseQuincena.toFixed(2);
   document.getElementById('modalSettings').close();
   renderAll();
   showToast('Parámetros actualizados');
 });
 
 // =========================================================
-// 16. NAVEGACIÓN POR PESTAÑAS (DESKTOP, DOCK 5 TABS Y SWIPE)
+// 16. NAVEGACIÓN POR PESTAÑAS
 // =========================================================
 window.switchView = function (viewId) {
   document.querySelectorAll('.view-section').forEach(sec => sec.classList.remove('active'));
   const target = document.getElementById(viewId);
   if (target) target.classList.add('active');
 
-  const fijosId = findViewIdByKeyword(['fijo']);
-  const cuotasId = findViewIdByKeyword(['cuota']);
-  const navMatchId = (viewId === fijosId && cuotasId) ? cuotasId : viewId;
-
   document.querySelectorAll('.nav-tab, .mob-tab, .pro-dock-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.view === navMatchId);
+    btn.classList.toggle('active', btn.dataset.view === viewId);
   });
-
-  const bellBtn = document.getElementById('proHeaderBellBtn');
-  if (bellBtn) {
-    bellBtn.classList.toggle('active', bellBtn.dataset.view === viewId);
-  }
 
   window.scrollTo({ top: 0, behavior: 'smooth' });
 };
